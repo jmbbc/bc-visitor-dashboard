@@ -144,6 +144,7 @@ function renderImportantNotices(notices, preview = false) {
     link.append(copy, arrow);
     row.append(link);
     importantList.append(row);
+    break;
   }
   importantList.closest('section').hidden = importantList.children.length === 0;
 }
