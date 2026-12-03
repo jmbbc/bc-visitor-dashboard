@@ -108,10 +108,58 @@ function startCarousel(slides) {
   show(0);
 }
 
+const importantDate = new Intl.DateTimeFormat('ms-MY', {dateStyle: 'medium', timeZone: 'Asia/Kuala_Lumpur'});
+
+function renderImportantNotices(notices, preview = false) {
+  const importantList = document.getElementById('homeImportantNoticeList');
+  for (const notice of notices) {
+    if (notice.status !== 'published' || notice.pinned !== true) continue;
+    const row = document.createElement('li');
+    const link = document.createElement('a');
+    const title = document.createElement('strong');
+    const arrow = document.createElement('img');
+    link.href = 'notices.html?id=' + encodeURIComponent(notice.id);
+    if (preview) link.href = 'https://jmbbc.github.io/bc-visitor-dashboard/' + link.getAttribute('href');
+    title.textContent = notice.title;
+    arrow.src = 'assets/home-chevron.svg';
+    arrow.alt = '';
+    const copy = document.createElement('span');
+    copy.className = 'home-important-copy';
+    copy.append(title);
+    const startsAt = Date.parse(notice.startsAt);
+    const date = Number.isFinite(startsAt) ? startsAt : Date.parse(notice.publishedAt);
+    if (Number.isFinite(date)) {
+      const time = document.createElement('time');
+      time.dateTime = new Date(date).toISOString();
+      time.textContent = (Number.isFinite(startsAt) ? '' : 'Diterbitkan ') + importantDate.format(date);
+      copy.append(time);
+    }
+    const summary = String(notice.body || '').replace(/\s+/g, ' ').trim();
+    if (summary) {
+      const excerpt = document.createElement('span');
+      excerpt.className = 'home-important-excerpt';
+      excerpt.textContent = summary.length > 130 ? summary.slice(0, 127).trimEnd() + '…' : summary;
+      copy.append(excerpt);
+    }
+    link.append(copy, arrow);
+    row.append(link);
+    importantList.append(row);
+  }
+  importantList.closest('section').hidden = importantList.children.length === 0;
+}
+
 try {
   const preview = location.hostname === '127.0.0.1' && new URLSearchParams(location.search).get('preview') === '1';
   const rows = preview ? [previewNotice] : await loadNotices();
   const notices = rows.filter(notice => notice.id && notice.title);
+  renderImportantNotices(preview ? [{
+    title: 'Kerja servis lif Blok A',
+    startsAt: '2026-12-03T03:18:00Z',
+    body: 'Kontraktor akan menjalankan penyelenggaraan bulanan lif Blok A.',
+    id: 'dcf46a61-6f34-4eef-9971-2c109e6af274',
+    status: 'published',
+    pinned: true,
+  }] : notices, preview);
   const positions = new Map();
   const defaults = notices.map((notice, index) => {
     const position = positions.get(notice.category) ?? 0;
