@@ -11,11 +11,11 @@
 
 .home-notice-feature{display:block;overflow:hidden;border:1px solid #e5dece;border-radius:16px;background:#fff9ed;color:#103a25;text-decoration:none}
 .home-notice-image{display:block;width:100%;height:var(--notice-banner-height);object-fit:cover}
-.home-notice-copy{position:relative;display:grid;gap:5px;padding:12px 14px;background:#fff9ed}
+.home-notice-copy{position:relative;display:grid;grid-template-rows:1.3rem 2.4375rem 1.125rem;gap:5px;padding:12px 14px;background:#fff9ed}
 
-.home-notice-copy strong{font-size:16px;line-height:1.3}
-.home-notice-excerpt{font-size:12px;line-height:1.45;color:#244d36}
-.home-notice-action{display:flex;align-items:center;justify-content:flex-end;gap:4px;font-size:12px;font-weight:800}
+.home-notice-copy strong{grid-row:1;font-size:1rem;line-height:1.3}
+.home-notice-excerpt{grid-row:2;font-size:12px;line-height:1.45;color:#244d36}
+.home-notice-action{grid-row:3;display:flex;align-items:center;justify-content:flex-end;gap:4px;font-size:12px;font-weight:800}
 .home-notice-action img{width:14px;height:14px}
 
 .home-notice-dots{display:flex;justify-content:center;align-items:center;min-height:24px;margin-top:2px;font-size:12px}
@@ -57,7 +57,7 @@
 .home-notices-panel .home-notice-copy{background:#fff}
 
 .home :is(.home-notices-panel #upcoming-title,.home-options-panel #menu-title){margin:0;padding:0 0 7px;border:0;border-radius:0;background:none;border-bottom:1px solid #e5dece;font-size:16px;font-weight:650;letter-spacing:-.02em;line-height:1.25}
-.home-notice-track:has(li:not([hidden]) .home-notice-image) .home-notice-arrow{top:calc(var(--notice-banner-height) / 2 + 1px)}
+.home-notice-track .home-notice-arrow{top:calc(var(--notice-banner-height) / 2 + 1px)}
 
 .home-options-panel .service{margin:0}
 
@@ -65,3 +65,28 @@
 .home-options-panel .notices{background:#ebf2f7;border-color:#ccdce8;color:#254a62}
 .home-options-panel .security{background:#f6efdf;border-color:#e2d1aa;color:#5b4427}
 .home-options-panel :is(.community,.notices,.security) small{color:inherit}
+
+.home-notice-feature:not(:has(.home-notice-image))::before {
+  content: "";
+  display: block;
+  height: var(--notice-banner-height);
+  background: #edf1e8;
+}
+
+.home-notice-copy strong {
+  display: block;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.home-notice-copy .home-notice-excerpt {
+  align-self: start;
+  min-width: 0;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
