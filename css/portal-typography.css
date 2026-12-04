@@ -1,0 +1,54 @@
+@import url("https://fonts.googleapis.com/css2?family=Inter:wght@300..800&display=swap");
+
+:root {
+  --portal-font: Inter, "Segoe UI", system-ui, sans-serif;
+  --font-ui: var(--portal-font);
+  --ui-font: var(--portal-font);
+  font-family: var(--portal-font);
+}
+
+body,
+body.visitor-page {
+  --visitor-font: var(--portal-font);
+  font-family: var(--portal-font);
+}
+
+body :is(h1, h2, h3, .page-title, .section-title) {
+  font-weight: 650;
+  letter-spacing: -.025em;
+  line-height: 1.25;
+}
+
+.home .welcome h1 {
+  font-weight: 750;
+  letter-spacing: -.045em;
+  line-height: 1.13;
+}
+
+.home :is(.service strong, .home-notice-copy strong) {
+  font-weight: 650;
+  letter-spacing: -.018em;
+}
+
+.home .service small {
+  font-size: .8125rem;
+  line-height: 1.5;
+}
+
+body.visitor-page #visitorForm label {
+  font-size: .875rem;
+  line-height: 1.4;
+}
+
+#pageSummary :is(th, .registration-tools p) {
+  font-size: .8125rem;
+  line-height: 1.4;
+}
+
+.search-wrap input {
+  font-family: var(--portal-font);
+}
+
+table th {
+  font-weight: 600;
+}

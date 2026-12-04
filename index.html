@@ -6,11 +6,11 @@
 <meta name="theme-color" content="#105537">
 <title>Portal Komuniti — Banjaria Court</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/home.css?v=notice-carousel-9">
+<link rel="stylesheet" href="css/home.css?v=notice-carousel-18">
 <link rel="stylesheet" href="css/notices.css?v=20261107-countdown-1">
-<link rel="stylesheet" href="css/portal-visits.css?v=20261020-2">
+<link rel="stylesheet" href="css/portal-visits.css?v=20261204-1">
 <link rel="stylesheet" href="css/ui-motion.css?v=20261104-1">
+<link rel="stylesheet" href="css/portal-typography.css?v=2">
 </head>
 <body>
 <a class="skip" href="#pilihan">Terus ke menu</a>
@@ -27,14 +27,17 @@
 <p>Portal komuniti anda</p>
 </section>
 <nav id="pilihan" aria-labelledby="menu-title">
+<div class="home-notices-panel">
+<h2 id="upcoming-title">Notis Terkini</h2>
 <section class="home-notice-important" aria-labelledby="important-title" hidden>
 <h2 id="important-title">Notis Penting</h2>
 <ul id="homeImportantNoticeList"></ul>
 </section>
 <section class="home-notice-quick" aria-labelledby="upcoming-title" hidden>
-<h2 id="upcoming-title">Notis Terkini</h2>
 <ul id="homeNoticeList"></ul>
 </section>
+</div>
+<div class="home-options-panel">
 <h2 id="menu-title">Pilihan anda</h2>
 <a class="service primary" href="visitor.html">
 <img src="assets/home-visitors.svg" alt="">
@@ -44,7 +47,7 @@
 </span>
 <img class="arrow" src="assets/home-chevron.svg" alt="">
 </a>
-<a class="service" href="https://jmbbc.github.io/senarai-konsultan-penduduk/" target="_blank" rel="noopener">
+<a class="service community" href="https://jmbbc.github.io/senarai-konsultan-penduduk/" target="_blank" rel="noopener">
 <img src="assets/home-house.svg" alt="">
 <span>
 <strong>Perkhidmatan Penduduk</strong>
@@ -53,7 +56,7 @@
 </span>
 <img class="arrow" src="assets/home-chevron.svg" alt="">
 </a>
-<a class="service" href="notices.html">
+<a class="service notices" href="notices.html">
 <img src="assets/home-notice.svg" alt="">
 <span>
 <strong>Notis Pengurusan</strong>
@@ -69,15 +72,16 @@
 </span>
 <img class="arrow" src="assets/home-chevron.svg" alt="">
 </a>
+</div>
 </nav>
 <section id="portalVisits" class="portal-visits" aria-labelledby="portalVisitsTitle">
 <h2 id="portalVisitsTitle">Jumlah Lawatan Portal</h2>
 <div class="portal-visit-counts"><div><strong data-visit-count="yearVisits">—</strong><span>Tahun Ini</span><small data-visit-year></small></div><div><strong data-visit-count="monthVisits">—</strong><span>Bulan Ini</span><small data-visit-month></small></div><div><strong data-visit-count="dayVisits">—</strong><span>Hari Ini</span><small data-visit-day></small></div></div>
 <p data-visit-status role="status">Memuat statistik…</p><p class="portal-visit-note">Kiraan bermula selepas counter diaktifkan.</p>
 </section>
-<footer>Pengurusan Banjaria Court</footer>
+<footer><span>Design with love from Pengurusan Banjaria Court</span></footer>
 </main>
 <script type="module" src="js/portal-visits.mjs?v=20261020-1"></script>
-<script type="module" src="js/home-notices.mjs?v=carousel-12"></script>
+<script type="module" src="js/home-notices.mjs?v=carousel-14"></script>
 </body>
 </html>

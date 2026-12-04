@@ -125,7 +125,6 @@ function renderImportantNotices(notices, preview = false) {
     arrow.alt = '';
     const copy = document.createElement('span');
     copy.className = 'home-important-copy';
-    copy.append(title);
     const startsAt = Date.parse(notice.startsAt);
     const date = Number.isFinite(startsAt) ? startsAt : Date.parse(notice.publishedAt);
     if (Number.isFinite(date)) {
@@ -134,6 +133,7 @@ function renderImportantNotices(notices, preview = false) {
       time.textContent = (Number.isFinite(startsAt) ? '' : 'Diterbitkan ') + importantDate.format(date);
       copy.append(time);
     }
+    copy.append(title);
     const summary = String(notice.body || '').replace(/\s+/g, ' ').trim();
     if (summary) {
       const excerpt = document.createElement('span');
@@ -151,16 +151,18 @@ function renderImportantNotices(notices, preview = false) {
 
 try {
   const preview = location.hostname === '127.0.0.1' && new URLSearchParams(location.search).get('preview') === '1';
-  const rows = preview ? [previewNotice] : await loadNotices();
-  const notices = rows.filter(notice => notice.id && notice.title);
-  renderImportantNotices(preview ? [{
+  const liftPreview = {
     title: 'Kerja servis lif Blok A',
     startsAt: '2026-12-03T03:18:00Z',
     body: 'Kontraktor akan menjalankan penyelenggaraan bulanan lif Blok A.',
     id: 'dcf46a61-6f34-4eef-9971-2c109e6af274',
     status: 'published',
     pinned: true,
-  }] : notices, preview);
+    category: 'Penyelenggaraan',
+  };
+  const rows = preview ? [previewNotice, liftPreview] : await loadNotices();
+  const notices = rows.filter(notice => notice.id && notice.title);
+  renderImportantNotices(notices, preview);
   const positions = new Map();
   const defaults = notices.map((notice, index) => {
     const position = positions.get(notice.category) ?? 0;
@@ -182,7 +184,8 @@ try {
   for (const [index, notice] of notices.entries()) {
     const row = document.createElement('li');
     const link = document.createElement('a');
-    link.href = 'notices.html?id=' + encodeURIComponent(notice.id) + (preview ? '&preview=1' : '');
+    const noticePath = 'notices.html?id=' + encodeURIComponent(notice.id);
+    link.href = !preview ? noticePath : notice === previewNotice ? noticePath + '&preview=1' : 'https://jmbbc.github.io/bc-visitor-dashboard/' + noticePath;
     const copy = document.createElement('span');
     const title = document.createElement('strong');
     title.textContent = notice.title;
@@ -198,7 +201,7 @@ try {
     const useCustom = key && !usedCustom.has(key) &&
       (!reserved.has(key) || (defaults[index] && imageKey(defaults[index]) === key));
     if (useCustom) usedCustom.add(key);
-    const imageUrl = preview ? 'assets/community-gardening-event.png' : useCustom ? custom : defaults[index];
+    const imageUrl = preview && notice === previewNotice ? 'assets/community-gardening-event.png' : useCustom ? custom : defaults[index];
     if (imageUrl) {
       const image = document.createElement('img');
       image.className = 'home-notice-image';
