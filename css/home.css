@@ -42,8 +42,8 @@
 .home-notice-important a:hover strong{text-decoration:underline}
 .home-notice-important img{width:14px;height:14px;flex:none}
 .home-important-copy{display:grid;gap:4px;min-width:0}
-.home-important-copy strong{font-size:15px;font-weight:600;letter-spacing:-.025em;line-height:1.3}
-.home-important-copy time{justify-self:start;color:#78232d;font-size:12px;font-weight:500;letter-spacing:.01em;line-height:1.4}
+.home-important-copy strong{font-size:15px;font-weight:600;letter-spacing:normal;line-height:1.3}
+.home-important-copy time{justify-self:start;color:#78232d;font-size:12px;font-weight:500;letter-spacing:normal;line-height:1.4}
 .home-important-excerpt{color:#654e4b;font-size:13px;line-height:1.5}
 
 .home :is(.home-notice-quick,.home-notice-important){font-family:var(--portal-font,Inter,system-ui,sans-serif)}
@@ -90,3 +90,5 @@
   overflow: hidden;
   overflow-wrap: anywhere;
 }
+
+.home-notices-panel .home-notice-feature .home-notice-copy strong{letter-spacing:normal}
