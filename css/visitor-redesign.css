@@ -11,7 +11,7 @@
   --visitor-soft: #f3f6fa;
   --visitor-warm: #fff7e6;
   --visitor-surface: #ffffff;
-  --visitor-font: "Plus Jakarta Sans", "Segoe UI", Arial, sans-serif;
+  --visitor-font: var(--portal-font, Inter, "Segoe UI", system-ui, sans-serif);
   --visitor-clock-size: 0.82rem;
 }
 
@@ -1317,4 +1317,13 @@ body.visitor-page {
   .visitor-page #visitorForm .vehicle-primary-date-wrap {
     grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
   }
+}
+
+body.visitor-page :is(button, input, select, textarea) {
+  font-family: var(--visitor-font);
+  font-feature-settings: inherit;
+}
+
+body.visitor-page :is(input, textarea)::placeholder {
+  font-feature-settings: inherit;
 }
