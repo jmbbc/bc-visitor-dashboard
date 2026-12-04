@@ -1258,3 +1258,63 @@ body.visitor-page {
   margin: 8px 0 0;
   font-size: 0.78rem;
 }
+/* Compact typography for the visitor form. */
+body.visitor-page {
+  font-optical-sizing: auto;
+}
+
+.visitor-page .page-title {
+  font-weight: 650 !important;
+  letter-spacing: -.04em;
+  line-height: 1.12;
+}
+
+.visitor-page #visitorForm .form-section {
+  padding: clamp(13px, 3vw, 20px) !important;
+  border-radius: 12px !important;
+  box-shadow: none !important;
+}
+
+.visitor-page #visitorForm .form-section::before {
+  content: none;
+}
+
+.visitor-page #visitorForm .form-section-header {
+  gap: 8px;
+  margin-bottom: 12px;
+  padding-bottom: 8px !important;
+}
+
+.visitor-page #visitorForm .form-section-header .icon {
+  width: 28px !important;
+  height: 28px !important;
+  flex-basis: 28px;
+  border-radius: 6px;
+  font-size: 14px;
+}
+
+.visitor-page #visitorForm .form-section .section-title {
+  font-size: .9375rem !important;
+  font-weight: 600 !important;
+  letter-spacing: -.022em;
+  line-height: 1.3;
+}
+
+.visitor-page #visitorForm :is(.field-note, .muted-small) {
+  font-size: .8125rem;
+  line-height: 1.5;
+}
+
+#paymentSummary .receipt-table :is(th, td) {
+  line-height: 1.45;
+}
+
+#paymentSummary .receipt-table td:last-child {
+  font-variant-numeric: tabular-nums;
+}
+
+@media (min-width: 400px) {
+  .visitor-page #visitorForm .vehicle-primary-date-wrap {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+}
