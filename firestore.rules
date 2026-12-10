@@ -33,12 +33,24 @@ service cloud.firestore {
 
     // Allow reads for core collections used by the dashboard
     match /units/{unitId} {
-      allow get, list: if true;
+      allow get, list: if paymentStaff();
 
-      // Allow admins (custom claim `admin`) to create/update/delete units
-      allow create, update, delete: if request.auth != null
-        && request.auth.token.get('admin', false) == true
-        && isValidUnit(request.resource.data);
+      // Synchronize the public balance in the same write.
+      allow create, update: if isAdmin()
+        && isValidUnit(request.resource.data)
+        && request.resource.data.arrearsAmount ==
+          getAfter(/databases/$(database)/documents/publicUnitArrears/$(unitId)).data.arrearsAmount;
+    }
+
+    match /publicUnitArrears/{unitId} {
+      allow get: if true;
+      allow list, delete: if false;
+      allow create, update: if isAdmin()
+        && request.resource.data.keys().hasOnly(['arrearsAmount'])
+        && request.resource.data.keys().hasAll(['arrearsAmount'])
+        && (request.resource.data.arrearsAmount is number || request.resource.data.arrearsAmount == null)
+        && request.resource.data.arrearsAmount ==
+          getAfter(/databases/$(database)/documents/units/$(unitId)).data.arrearsAmount;
     }
 
     // Metadata about unit imports (e.g., last CSV upload time)

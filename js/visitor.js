@@ -740,7 +740,7 @@ async function updatePaymentSummary(){
     try {
       const snapshots = await (async () => {
         if (!window.__FIRESTORE) return null;
-        const unitRef = doc(window.__FIRESTORE, 'units', unitVal);
+        const unitRef = doc(window.__FIRESTORE, 'publicUnitArrears', unitVal);
         const lockRef = doc(window.__FIRESTORE, 'overnightLocks', `unit-${unitVal.replace(/\s+/g,'')}`);
         return Promise.all([getDoc(unitRef),getDoc(lockRef)]);
       })();
@@ -3735,10 +3735,10 @@ document.addEventListener('DOMContentLoaded', () => {
       const unitFound = units.includes(hostUnit);
       if (!unitFound) { const el = document.getElementById('hostUnit'); setFieldError(el, 'Unit tidak ditemui dalam senarai'); try { el.focus(); } catch(e) {} updateUnitStatus(el); showStatus('Unit tidak ditemui dalam senarai; pastikan ia betul.', false); return; }
 
-      // try to attach current unit metadata (snapshot) from units/{id} if available
+      // try to attach current unit metadata (snapshot) from the public balance if available
       let unitSnapshot = null;
       try {
-        const unitRef = doc(window.__FIRESTORE, 'units', hostUnit);
+        const unitRef = doc(window.__FIRESTORE, 'publicUnitArrears', hostUnit);
         const udoc = await getDoc(unitRef);
         if (udoc && udoc.exists()) unitSnapshot = udoc.data();
         currentUnitId = hostUnit;
@@ -3791,12 +3791,15 @@ document.addEventListener('DOMContentLoaded', () => {
         savedAt: Date.now()
       };
 
-      // if units/{hostUnit} exists, snapshot category/arrears into payload for future reference
+      // Derive the registration snapshot from the same balance used in the quote
       if (unitSnapshot) {
-        payload.unitCategory = unitSnapshot.category || '';
-        payload.unitArrears = !!unitSnapshot.arrears;
-        if (typeof unitSnapshot.arrearsAmount === 'number') payload.unitArrearsAmount = unitSnapshot.arrearsAmount;
-        if (unitSnapshot.lastUpdatedAt) payload.unitLastUpdatedAt = unitSnapshot.lastUpdatedAt;
+        const amount = unitSnapshot.arrearsAmount;
+        const parkingCategory = computeArrearsCategory(amount);
+        if (parkingCategory !== null) {
+          payload.unitCategory = 'Kategori ' + parkingCategory;
+          payload.unitArrears = amount > 0;
+          payload.unitArrearsAmount = amount;
+        }
       }
 
       // client-side duplicate guard: prevent same submission within short window

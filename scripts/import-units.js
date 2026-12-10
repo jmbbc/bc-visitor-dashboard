@@ -157,7 +157,9 @@ async function main(){
       // preserve the original CSV unit value for audit; don't overwrite an existing originalUnit if present
       payload.originalUnit = r._originalUnit || null;
     }
-    batch.set(docRef, payload, { merge: true }); ops++;
+    batch.set(docRef, payload, { merge: true });
+    batch.set(db.collection('publicUnitArrears').doc(id), { arrearsAmount: payload.arrearsAmount });
+    ops += 2;
     if (ops >= batchSize){ try { await batch.commit(); committed++; } catch(e){ console.error('batch commit failed', e); process.exit(1); } batch = db.batch(); ops = 0; }
   }
   if (ops > 0){ try { await batch.commit(); committed++; } catch(e){ console.error('final batch commit failed', e); process.exit(1); } }

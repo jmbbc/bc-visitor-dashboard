@@ -1810,12 +1810,19 @@ async function repriceClearedUnit(unitId){
   } catch(error){console.error('Penyelarasan tunggakan:',error);toast(`${unitId}: tunggakan disimpan, tetapi caj belum diselaraskan. ${error.message}`,false,{duration:8000});}
 }
 
+function writeUnitAndPublicBalance(batch, unitId, payload) {
+  const db = window.__FIRESTORE;
+  batch.set(doc(db, 'units', unitId), payload, { merge: true });
+  batch.set(doc(db, 'publicUnitArrears', unitId), { arrearsAmount: payload.arrearsAmount });
+}
+
 async function saveUnitToFirestore(unitId, data){
   if (!window.__FIRESTORE) throw new Error('firestore unavailable');
-  const ref = doc(window.__FIRESTORE, 'units', unitId);
   const payload = Object.assign({}, data, { lastUpdatedAt: serverTimestamp(), lastUpdatedBy: who.textContent || 'admin' });
   try {
-    await setDoc(ref, payload, { merge: true });
+    const batch = writeBatch(window.__FIRESTORE);
+    writeUnitAndPublicBalance(batch, unitId, payload);
+    await batch.commit();
   } catch (e) {
     console.error('saveUnitToFirestore error', e);
     const code = e && e.code ? e.code : '';
@@ -1837,7 +1844,7 @@ async function importUnitsFromArray(rows){
   if (!window.__FIRESTORE) throw new Error('firestore unavailable');
   const clearedIds=[...new Set(rows.filter(r=>Number(r.arrearsAmount)===0 && String(r.arrears).toLowerCase()==='false' && Number(unitsCache[(r.unitId||r.unit||r.Unit||'').trim()]?.arrearsAmount)>0).map(r=>(r.unitId||r.unit||r.Unit||'').trim()))];
   // rows: array of objects with unitId, category, arrears, arrearsAmount
-  const BATCH_SIZE = 200;
+  const BATCH_SIZE = 10;
   const batches = [];
   let currentBatch = writeBatch(window.__FIRESTORE);
   let count = 0, batchCount = 0;
@@ -1846,8 +1853,7 @@ async function importUnitsFromArray(rows){
     if (!id) continue;
     const amount = (r.arrearsAmount !== undefined && r.arrearsAmount !== null && r.arrearsAmount !== '') ? Number(r.arrearsAmount) : null;
     const data = { category: (r.category || '').trim(), arrears: String(r.arrears || '').toLowerCase() === 'true', arrearsAmount: amount };
-    const ref = doc(window.__FIRESTORE, 'units', id);
-    currentBatch.set(ref, Object.assign({}, data, { lastUpdatedAt: serverTimestamp(), lastUpdatedBy: who.textContent || 'admin' }), { merge: true });
+    writeUnitAndPublicBalance(currentBatch, id, { ...data, lastUpdatedAt: serverTimestamp(), lastUpdatedBy: who.textContent || 'admin' });
     count++;
     if (count >= BATCH_SIZE){ batches.push(currentBatch); currentBatch = writeBatch(window.__FIRESTORE); count = 0; batchCount++; }
   }
@@ -2215,14 +2221,13 @@ document.addEventListener('DOMContentLoaded', ()=>{
       if (!confirm(`Anda pasti mahu jalankan migrasi pada ${rows.length} dokumen? Ini akan mengemaskini medan 'arrearsAmount' dan 'arrears' pada dokumen units/*`)) return;
       document.getElementById('spinner').style.display = 'flex';
       // commit batched updates
-      const BATCH_SIZE = 200;
+      const BATCH_SIZE = 10;
       let batch = writeBatch(window.__FIRESTORE);
       let applied = 0, ops = 0;
       for (let i=0;i<rows.length;i++){
         const r = rows[i];
-        const ref = doc(window.__FIRESTORE, 'units', r.id);
-        const payload = Object.assign({}, r.proposed, { lastUpdatedAt: serverTimestamp(), lastUpdatedBy: who.textContent || 'admin' });
-        batch.set(ref, payload, { merge: true });
+        const payload = { ...r.proposed, lastUpdatedAt: serverTimestamp(), lastUpdatedBy: who.textContent || 'admin' };
+        writeUnitAndPublicBalance(batch, r.id, payload);
         applied++;
         ops++;
         if (ops >= BATCH_SIZE) {
