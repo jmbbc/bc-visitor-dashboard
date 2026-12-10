@@ -704,6 +704,41 @@ function renderChargesSummary({ unit, unitSnapshot, unitParkingState = null, eta
   summary.innerHTML=renderParkingReceipt({unit,category:arrearsCat,arrearsText:arrearsAmountDisplay,vehicleRows:q.vehicles,total:q.total,caution:note,reviewHtml:q.total===null?'<div class="pay-alert">Pilih tarikh masuk dan keluar untuk melihat jumlah caj.</div>':'',paymentHtml:renderPaymentCollectionInfo(q.total||0),updateHtml:renderPaymentUpdateNotice(lastUpdatedAt)});
 }
 
+let publicBalanceLookup;
+function readPublicUnitBalance(unit) {
+  if (publicBalanceLookup?.unit === unit) return publicBalanceLookup.result;
+  const lookup = {
+    unit,
+    result: getDoc(doc(window.__FIRESTORE, 'publicUnitArrears', unit))
+      .then(snapshot => snapshot.data() ?? null)
+      .catch(error => {
+        if (publicBalanceLookup === lookup) publicBalanceLookup = undefined;
+        throw error;
+      }),
+  };
+  publicBalanceLookup = lookup;
+  return lookup.result;
+}
+
+function showPublicUnitBalance(input, unit, result) {
+  const status = document.getElementById('hostUnitBalance');
+  if (status.hidden || status.dataset.unit !== unit) {
+    status.hidden = false;
+    status.dataset.unit = unit;
+    status.textContent = 'Menyemak jumlah tunggakan…';
+  }
+  const isCurrent = () => normalizeUnitInput(input.value) === unit && status.dataset.unit === unit;
+  result.then(snapshot => {
+    if (!isCurrent()) return;
+    const amount = snapshot?.arrearsAmount;
+    status.textContent = Number.isFinite(amount)
+      ? 'Jumlah tunggakan · RM ' + formatAmount(Math.max(0, amount))
+      : 'Jumlah tunggakan belum tersedia.';
+  }, () => {
+    if (isCurrent()) status.textContent = 'Jumlah tunggakan tidak dapat dimuatkan.';
+  });
+}
+
 async function updatePaymentSummary(){
   const summary = document.getElementById('paymentSummary');
   const unitInput = document.getElementById('hostUnit');
@@ -730,23 +765,25 @@ async function updatePaymentSummary(){
   let etdDate = etdEl?.value ? dateFromInputDateOnly(etdEl.value) : null;
   if (category === 'Pelawat' && stayOver !== 'Yes') etdDate = etaDate;
 
+  const reqId = ++paymentSummaryRequestId;
   if (!unitVal) { resetPaymentSummary(); currentUnitId = ''; currentUnitSnapshot = null; currentUnitParkingState = null; return; }
   if (!units.includes(unitVal)) { renderChargesSummary({ unit: unitVal, unitSnapshot: null, etaDate, etdDate, category, stayOver, vehicleCount, additionalVehicleEntries }); return; }
 
-  if(category==='Homestay'){++paymentSummaryRequestId;renderChargesSummary({unit:unitVal,unitSnapshot:null,etaDate,etdDate,category,stayOver});return;}
-  const reqId = ++paymentSummaryRequestId;
+  if (!window.__FIRESTORE) return;
+  const balance = readPublicUnitBalance(unitVal);
+  showPublicUnitBalance(unitInput, unitVal, balance);
+  if(category==='Homestay'){renderChargesSummary({unit:unitVal,unitSnapshot:null,etaDate,etdDate,category,stayOver});return;}
   if (currentUnitId !== unitVal) {
     summary.innerHTML = '<div class="small">Memuat maklumat unit...</div>';
     try {
       const snapshots = await (async () => {
         if (!window.__FIRESTORE) return null;
-        const unitRef = doc(window.__FIRESTORE, 'publicUnitArrears', unitVal);
         const lockRef = doc(window.__FIRESTORE, 'overnightLocks', `unit-${unitVal.replace(/\s+/g,'')}`);
-        return Promise.all([getDoc(unitRef),getDoc(lockRef)]);
+        return Promise.all([balance,getDoc(lockRef)]);
       })();
       if (reqId !== paymentSummaryRequestId) return; // stale
       currentUnitId = unitVal;
-      currentUnitSnapshot = snapshots?.[0]?.exists() ? snapshots[0].data() : null;
+      currentUnitSnapshot = snapshots?.[0] ?? null;
       currentUnitParkingState = parkingStateFromLock(unitVal,snapshots?.[1]?.exists()?snapshots[1].data():null);
     } catch (e) {
       if (reqId !== paymentSummaryRequestId) return;
@@ -2706,6 +2743,12 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // blur: close after short delay to allow click
   input?.addEventListener('blur', () => setTimeout(()=> closeSuggestions(wrapper), 150));
+
+  input?.addEventListener('input', () => {
+    const balance = document.getElementById('hostUnitBalance');
+    balance.hidden = true;
+    delete balance.dataset.unit;
+  });
 
   // normalization on blur
   input?.addEventListener('blur', async (e) => {
