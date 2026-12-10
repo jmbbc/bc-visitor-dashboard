@@ -92,3 +92,5 @@
 }
 
 .home-notices-panel .home-notice-feature .home-notice-copy strong{letter-spacing:normal}
+
+.home-options-panel .service[hidden]{display:none}
