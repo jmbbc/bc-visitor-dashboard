@@ -395,18 +395,25 @@ function showSubmissionErrorSupport(code, message, technicalDetail=''){
 
 function validatePhone(phone){
   if (!phone) return true;
-  const p = phone.replace(/\s+/g,'').replace(/[^0-9+]/g,'');
-  return p.length >= 7 && p.length <= 15;
+  const digits = phone.replace(/[\s()-]/g, '');
+  return /^(?:0[1-9]\d{6,9}|\+[1-9]\d{6,14})$/.test(digits);
 }
 
 function normalizePhoneInput(raw){
-  const digits = String(raw || '').replace(/\D/g, '').slice(0, 12);
-  if (!digits) return '';
+  const text = String(raw || '').trim();
+  if (!/^[\d\s()+-]*$/.test(text)) return text;
+  if (text.startsWith('+')) return text;
+  if (text.includes('+')) return text;
+  const digits = text.replace(/\D/g, '');
+  if (!digits) return text;
   if (digits.length <= 3) return digits;
-  if (digits.length <= 7) return `${digits.slice(0,3)}-${digits.slice(3)}`;
-  return `${digits.slice(0,3)}-${digits.slice(3,7)}${digits.slice(7)}`;
+  return digits.slice(0, 3) + '-' + digits.slice(3);
 }
 
+function validateVehiclePlate(value) {
+  const plate = value.toUpperCase().replace(/\s/g, '');
+  return /^[A-Z0-9]{2,12}$/.test(plate) && /[A-Z]/.test(plate) && /\d/.test(plate);
+}
 function normalizeVehicleInput(raw){
   return String(raw || '')
     .toUpperCase()
@@ -2706,7 +2713,8 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 
   vehicleNoEl?.addEventListener('input', () => {
-    vehicleNoEl.value = normalizeVehicleInput(vehicleNoEl.value);
+    vehicleNoEl.value = vehicleNoEl.value.toUpperCase();
+    clearFieldError(vehicleNoEl);
     scheduleDraftSave();
     updatePaymentSummary();
   });
@@ -3165,7 +3173,8 @@ document.addEventListener('DOMContentLoaded', () => {
     form.addEventListener('input', (ev) => {
       const t = ev.target;
       if (t && t.matches && t.matches('#vehicleList .vehicle-row .vehicle-input')) {
-        t.value = normalizeVehicleInput(t.value);
+        t.value = t.value.toUpperCase();
+        clearFieldError(t);
       }
       if (t && t.id === 'hostUnit') refreshRecallButtonState(amendLastBtn);
       scheduleDraftSave();
@@ -3698,14 +3707,30 @@ document.addEventListener('DOMContentLoaded', () => {
         return;
       }
 
+      const allowMultiVehicle = category === 'Pelawat Khas' || category === 'Pelawat';
+      // Validate the registration values before any normalization can hide a typo.
+      if (category !== 'Homestay' && vehicleType !== 'Pejalan Kaki') {
+        const fields = [
+          document.getElementById('vehicleNo'),
+          ...(allowMultiVehicle ? document.querySelectorAll('#vehicleList .vehicle-input') : []),
+        ];
+        const invalid = fields.find(field => field && !field.disabled && field.value.trim() && !validateVehiclePlate(field.value));
+        if (invalid) {
+          const message = 'Masukkan nombor plat yang mengandungi huruf dan angka, contohnya JXH9578.';
+          setFieldError(invalid, message);
+          invalid.focus();
+          showStatus(message, false);
+          return;
+        }
+      }
+
       // vehicle handling
       let vehicleNo = '';
       let vehicleNumbers = [];
       let vehicleRowsDetailed = [];
-      const allowMultiVehicle = category === 'Pelawat Khas' || category === 'Pelawat';
       const isPelawatKhas = category === 'Pelawat Khas';
       if (allowMultiVehicle) {
-        const fromList = getVehicleNumbersFromList().map(v => String(v).trim().toUpperCase()).filter(Boolean);
+        const fromList = getVehicleNumbersFromList().map(normalizeVehicleInput).filter(Boolean);
         const rowsDetailed = Array.from(document.querySelectorAll('#vehicleList .vehicle-row')).map((row) => ({
           plate: normalizeVehicleInput(row.querySelector('.vehicle-input')?.value || ''),
           visitorName: (row.querySelector('.vehicle-visitor-name-input')?.value || '').trim(),
@@ -3713,7 +3738,14 @@ document.addEventListener('DOMContentLoaded', () => {
           startDate: row.querySelector('.vehicle-extra-start')?.value || etaVal || '',
           endDate: row.querySelector('.vehicle-extra-end')?.value || etdVal || etaVal || ''
         })).filter((row) => row.plate);
-        const fromSingle = (document.getElementById('vehicleNo')?.value || '').trim().toUpperCase();
+        for (const row of rowsDetailed) {
+          if (!validatePhone(row.visitorPhone)) {
+            showStatus('Nombor telefon pelawat bagi kenderaan ' + row.plate + ' tidak sah.', false);
+            return;
+          }
+        }
+        const rawVehicle = document.getElementById('vehicleNo')?.value || '';
+        const fromSingle = vehicleType === 'Pejalan Kaki' ? rawVehicle.trim().toUpperCase() : normalizeVehicleInput(rawVehicle);
         const mainVehicle = fromSingle || (fromList[0] || '');
         const additionalVehicles = fromList.filter(v => v && v !== mainVehicle);
         vehicleNumbers = Array.from(new Set([mainVehicle, ...additionalVehicles].filter(Boolean)));
@@ -3755,7 +3787,8 @@ document.addEventListener('DOMContentLoaded', () => {
         if (category === 'Pelawat Khas' && !vehicleNumbers.length) { showStatus('Sila masukkan sekurang-kurangnya satu nombor kenderaan untuk Pelawat Khas.', false); return; }
         vehicleNo = mainVehicle || (vehicleNumbers.length ? vehicleNumbers[0] : '');
       } else {
-        vehicleNo = (document.getElementById('vehicleNo')?.value || '').trim().toUpperCase();
+        const rawVehicle = document.getElementById('vehicleNo')?.value || '';
+        vehicleNo = vehicleType === 'Pejalan Kaki' ? rawVehicle.trim().toUpperCase() : normalizeVehicleInput(rawVehicle);
         if (vehicleNo) {
           vehicleRowsDetailed = [{
             plate: vehicleNo,
@@ -3768,7 +3801,7 @@ document.addEventListener('DOMContentLoaded', () => {
       }
 
       if(category==='Homestay'){
-        try{const lots=validateHomestayLots(homestayForm?.raw()||[],{noVehicle:homestayForm?.noVehicle(),startDate:etaVal,endDate:etdVal});vehicleRowsDetailed=lots.map(row=>({...row,visitorName,visitorPhone:normalizePhoneInput(visitorPhone),startDate:row.startDate||etaVal,endDate:row.endDate||etdVal}));vehicleNumbers=lots.map(r=>r.plate);vehicleNo=vehicleNumbers[0]||'TIADA KENDERAAN';}catch(err){showStatus(err.message,false);return;}
+        try{const lots=validateHomestayLots(homestayForm?.raw()||[],{noVehicle:homestayForm?.noVehicle(),startDate:etaVal,endDate:etdVal});if(lots.some(row=>!validateVehiclePlate(row.plate)))throw Error('Masukkan nombor plat Homestay yang mengandungi huruf dan angka, contohnya JXH9578.');vehicleRowsDetailed=lots.map(row=>({...row,visitorName,visitorPhone:normalizePhoneInput(visitorPhone),startDate:row.startDate||etaVal,endDate:row.endDate||etdVal}));vehicleNumbers=lots.map(r=>r.plate);vehicleNo=vehicleNumbers[0]||'TIADA KENDERAAN';}catch(err){showStatus(err.message,false);return;}
       }
       if (!vehicleNo) {
         focusFieldWithStatus('vehicleNo', 'Sila masukkan nombor kenderaan utama.');
