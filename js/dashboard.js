@@ -1721,7 +1721,7 @@ function adminLogout(){
 function parseCSV(text){
   if (!text || !text.trim()) return [];
   // split lines, support both CRLF and LF
-  const lines = text.replace(/\r\n/g,'\n').replace(/\r/g,'\n').split('\n').filter(l=>l.trim().length);
+  const lines = text.replace(/\r\n/g,'\n').replace(/\r/g,'\n').split('\n').map((text, index) => ({text, number: index + 1})).filter(line => line.text.trim());
 
   // helper: parse a single CSV line into fields handling quotes
   function parseLine(line){
@@ -1759,10 +1759,10 @@ function parseCSV(text){
     return h.trim();
   }
 
-  const headerFields = parseLine(lines[0]).map(normalizeHeader);
+  const headerFields = parseLine(lines[0].text).map(normalizeHeader);
   const rows = [];
   for (let i=1;i<lines.length;i++){
-    const parts = parseLine(lines[i]);
+    const parts = parseLine(lines[i].text);
     if (!parts.length) continue;
     // if header wasn't meaningful (eg first row of file was data like {"A-10-1":"981.60"})
     // we attempt to detect two-column simple files where first col looks like a unit id
@@ -1778,10 +1778,13 @@ function parseCSV(text){
       }
     }
 
+    obj.csvLine = lines[i].number;
     // coerce types: arrearsAmount -> number when possible
     if (obj.arrearsAmount !== undefined && obj.arrearsAmount !== null && obj.arrearsAmount !== ''){
-      const n = Number(String(obj.arrearsAmount).replace(/[^0-9\-\.]/g,''));
-      obj.arrearsAmount = Number.isFinite(n) ? n : null;
+      const raw = String(obj.arrearsAmount).replace(/^RM\s*/i, '').replace(/,/g, '').trim();
+      const n = Number(raw);
+      obj.invalidAmount = raw === '' || !Number.isFinite(n);
+      obj.arrearsAmount = obj.invalidAmount ? null : n;
     } else {
       obj.arrearsAmount = null;
     }
@@ -1802,12 +1805,12 @@ function parseCSV(text){
   return rows;
 }
 
-async function repriceClearedUnit(unitId){
+async function repriceClearedUnit(unitId, reportError){
   try {
     const sdk=await import('https://www.gstatic.com/firebasejs/9.23.0/firebase-firestore.js');
     const result=await createClearedUnitStore({db:window.__FIRESTORE,auth:window.__AUTH,sdk}).reprice(unitId);
     if(result.count){toast(`${unitId}: ${result.count} permohonan belum masuk dikira semula.`);window.dispatchEvent(new CustomEvent('dashboard:parking-usage-corrected',{detail:{unit:unitId}}));}
-  } catch(error){console.error('Penyelarasan tunggakan:',error);toast(`${unitId}: tunggakan disimpan, tetapi caj belum diselaraskan. ${error.message}`,false,{duration:8000});}
+  } catch(error){console.error('Penyelarasan tunggakan:',error);reportError?.('Penyelarasan caj ' + unitId, error);toast(`${unitId}: tunggakan disimpan, tetapi caj belum diselaraskan. ${error.message}`,false,{duration:8000});}
 }
 
 function writeUnitAndPublicBalance(batch, unitId, payload) {
@@ -1840,41 +1843,58 @@ async function saveUnitToFirestore(unitId, data){
   if(isClearedUnit(data))await repriceClearedUnit(unitId);
 }
 
-async function importUnitsFromArray(rows){
+async function importUnitsFromArray(rows, reportError){
   if (!window.__FIRESTORE) throw new Error('firestore unavailable');
   const clearedIds=[...new Set(rows.filter(r=>Number(r.arrearsAmount)===0 && String(r.arrears).toLowerCase()==='false' && Number(unitsCache[(r.unitId||r.unit||r.Unit||'').trim()]?.arrearsAmount)>0).map(r=>(r.unitId||r.unit||r.Unit||'').trim()))];
   // rows: array of objects with unitId, category, arrears, arrearsAmount
   const BATCH_SIZE = 10;
   const batches = [];
   let currentBatch = writeBatch(window.__FIRESTORE);
-  let count = 0, batchCount = 0;
+  let batchUnits = [];
+  let skipped = 0;
   for (const r of rows){
     const id = (r.unitId || r.unit || r.Unit || '').trim();
-    if (!id) continue;
+    if (!id || id.includes('/') || r.invalidAmount) {
+      skipped++;
+      reportError('Baris ' + r.csvLine, !id ? 'Nombor unit kosong.' : id.includes('/') ? 'Nombor unit tidak sah.' : 'Amaun tunggakan tidak sah untuk ' + id + '.');
+      continue;
+    }
     const amount = (r.arrearsAmount !== undefined && r.arrearsAmount !== null && r.arrearsAmount !== '') ? Number(r.arrearsAmount) : null;
     const data = { category: (r.category || '').trim(), arrears: String(r.arrears || '').toLowerCase() === 'true', arrearsAmount: amount };
     writeUnitAndPublicBalance(currentBatch, id, { ...data, lastUpdatedAt: serverTimestamp(), lastUpdatedBy: who.textContent || 'admin' });
-    count++;
-    if (count >= BATCH_SIZE){ batches.push(currentBatch); currentBatch = writeBatch(window.__FIRESTORE); count = 0; batchCount++; }
+    batchUnits.push(id);
+    if (batchUnits.length >= BATCH_SIZE) {
+      batches.push({batch: currentBatch, units: batchUnits});
+      currentBatch = writeBatch(window.__FIRESTORE);
+      batchUnits = [];
+    }
   }
-  if (count > 0) batches.push(currentBatch);
+  if (batchUnits.length) batches.push({batch: currentBatch, units: batchUnits});
   let success = 0;
-  for (let i=0;i<batches.length;i++){
-    try { await batches[i].commit(); success++; } catch(e) {
-      console.error('batch commit failed', e);
-      // If permission denied, set flag and inform user so UI can show fallback behavior
-      try {
-        if (handlePermissionDenied(e, 'Gagal menulis ke collection units — kebenaran tidak mencukupi. Log masuk sebagai admin atau semak Firestore rules.')) break; // abort further batches
-      } catch(err){}
+  const savedUnits = new Set();
+  for (const [index, {batch, units}] of batches.entries()) {
+    try {
+      await batch.commit();
+      success++;
+      units.forEach(id => savedUnits.add(id));
+    } catch (error) {
+      console.error('batch commit failed', error);
+      reportError('Kumpulan ' + (index + 1) + ' (' + units.join(', ') + ')', error);
+      if (handlePermissionDenied(error, 'Import dihentikan kerana akses tulis ditolak.')) {
+        const remaining = batches.length - index - 1;
+        if (remaining) reportError('Import dihentikan', remaining + ' kumpulan belum dicuba.');
+        break;
+      }
     }
   }
   // try reload cache — if reads are forbidden, update local cache from imported rows so UI still reflects changes
   const reloadRes = await loadAllUnitsToCache({ force: true });
   if (!reloadRes || reloadRes.source === 'error') {
+    reportError('Muat semula senarai', 'Senarai dari pelayan tidak dapat dimuat semula selepas import.');
     console.warn('reload cache failed after import — applying local cache updates');
     rows.forEach(r => {
       const id = (r.unitId || r.unit || r.Unit || '').trim();
-      if (!id) return;
+      if (!savedUnits.has(id) || r.invalidAmount) return;
       const udata = { category: (r.category || '').trim(), arrears: String(r.arrears || '').toLowerCase() === 'true', arrearsAmount: (r.arrearsAmount !== undefined && r.arrearsAmount !== null && r.arrearsAmount !== '') ? Number(r.arrearsAmount) : null, lastUpdatedAt: new Date() };
       unitsCache[id] = Object.assign({}, unitsCache[id] || {}, udata);
     });
@@ -1882,23 +1902,13 @@ async function importUnitsFromArray(rows){
   }
   renderUnitsList();
   renderSummaryWithSearch(responseCache.rows || []);
-  if(success===batches.length)for(const id of clearedIds)await repriceClearedUnit(id);
-  return { batches: batches.length, committed: success };
+  for (const id of clearedIds) if (savedUnits.has(id)) await repriceClearedUnit(id, reportError);
+  return { batches: batches.length, committed: success, skipped };
 }
 
 async function setUnitsImportMeta({ fileName = '', totalRows = 0, source = 'csv' } = {}){
-  try {
-    if (!window.__FIRESTORE) return;
-    const ref = doc(window.__FIRESTORE, 'unitMeta', 'import');
-    await setDoc(ref, {
-      importedAt: serverTimestamp(),
-      fileName,
-      totalRows,
-      source
-    }, { merge: true });
-  } catch (e) {
-    console.warn('setUnitsImportMeta failed', e);
-  }
+  const ref = doc(window.__FIRESTORE, 'unitMeta', 'import');
+  await setDoc(ref, { importedAt: serverTimestamp(), fileName, totalRows, source }, { merge: true });
 }
 
 // wire admin UI when dashboard is initialized
@@ -2062,60 +2072,74 @@ document.addEventListener('DOMContentLoaded', ()=>{
       const preview = rows.slice(0,10).map(r=> JSON.stringify(r)).join('\n');
       const pre = document.createElement('pre'); pre.textContent = preview; csvPreviewArea.appendChild(pre);
       csvPreviewArea._rows = rows;
+      csvPreviewArea._fileName = f.name;
+    };
+    reader.onerror = () => {
+      csvPreviewArea._rows = [];
+      csvPreviewArea.style.display = 'block';
+      csvPreviewArea.textContent = 'Fail CSV tidak dapat dibaca. Pilih fail dan cuba lagi.';
     };
     reader.readAsText(f);
   });
 
-  csvImportBtn?.addEventListener('click', async ()=>{
-    if (!csvPreviewArea || !csvPreviewArea._rows || !csvPreviewArea._rows.length) { alert('Sila pratonton CSV terlebih dahulu'); return; }
+  let csvImportRunning = false;
+  async function runCsvImport(force = false) {
+    if (csvImportRunning) return;
+    const rows = csvPreviewArea?._rows;
+    if (!rows?.length) { alert('Sila pratonton fail CSV terlebih dahulu'); return; }
+    const fileName = csvPreviewArea._fileName || '';
+    csvImportRunning = true;
     try {
-      const ok = await showConfirm('Sahkan import CSV?', 'Ini akan mengemas kini collection units (tidak mengubah rekod pendaftaran lama). Teruskan?');
-      if (!ok) return;
-    } catch(e) { return; }
-    try {
-      document.getElementById('spinner').style.display = 'flex';
-      const res = await importUnitsFromArray(csvPreviewArea._rows);
-      toast('Import selesai: ' + (res.batches||0) + ' batch(es)');
-      try {
-        const f = csvInput && csvInput.files && csvInput.files[0];
-        await setUnitsImportMeta({ fileName: f ? f.name : '', totalRows: (csvPreviewArea._rows || []).length, source: 'csv-import' });
-      } catch(e) { console.warn('unit meta update (import) failed', e); }
-    } catch(e) { console.error(e); toast('Import gagal', false); }
-    finally { document.getElementById('spinner').style.display = 'none'; }
-  });
+      const confirmed = await showConfirm(force ? 'Sahkan tulis CSV (Force)?' : 'Sahkan import CSV?',
+        'Ini akan mengemas kini baki unit berdasarkan fail CSV. Teruskan?');
+      if (!confirmed) return;
 
-  // Force-write: write all parsed CSV rows to units/* (uses importUnitsFromArray under the hood)
-  csvForceWriteBtn?.addEventListener('click', async ()=>{
-    if (!csvPreviewArea || !csvPreviewArea._rows || !csvPreviewArea._rows.length) { alert('Sila pratonton fail CSV terlebih dahulu'); return; }
-    try {
-      const ok = await showConfirm('Sahkah anda mahu menulis semua baris CSV ke collection units (force)?', 'Tindakan ini akan menulis semua baris CSV ke collection units (force). Teruskan?');
-      if (!ok) return;
-    } catch(e) { return; }
-    try {
-      document.getElementById('spinner').style.display = 'flex';
-      // ensure rows are transformed into expected import shape
-      const rows = csvPreviewArea._rows.map(r => {
-        return {
-          unit: (r.unit || r.unitId || r.Unit || '').trim(),
-          category: (r.category || r.Kategori || '').trim(),
-          arrears: (r.arrears !== undefined) ? r.arrears : ((typeof r.arrearsAmount === 'number') ? (r.arrearsAmount > 0) : ''),
-          arrearsAmount: r.arrearsAmount !== undefined ? r.arrearsAmount : (r.Amaun || r.amount || r.Amaun || '')
-        };
-      });
-      const res = await importUnitsFromArray(rows);
-      toast('Tulis CSV selesai: ' + (res.committed || 0) + ' batch(es)');
+      const log = document.getElementById('unitImportLog');
+      const status = document.getElementById('unitImportLogStatus');
+      const entries = document.getElementById('unitImportLogEntries');
+      const spinner = document.getElementById('spinner');
+      let errors = 0;
+      const reportError = (stage, error) => {
+        const row = document.createElement('li');
+        const code = error?.code ? ' [' + error.code + ']' : '';
+        row.textContent = stage + code + ' — ' + (error?.message || String(error));
+        entries.append(row);
+        errors++;
+        log.open = true;
+      };
+      entries.replaceChildren();
+      status.textContent = 'Import sedang berjalan…';
+      spinner.style.display = 'flex';
       try {
-        const f = csvInput && csvInput.files && csvInput.files[0];
-        await setUnitsImportMeta({ fileName: f ? f.name : '', totalRows: (rows || []).length, source: 'csv-force' });
-      } catch(e) { console.warn('unit meta update (force) failed', e); }
-    } catch(e) {
-      console.error('force write failed', e);
-      if (!handlePermissionDenied(e, 'Tulis CSV gagal: kebenaran tidak mencukupi. Log masuk sebagai admin atau gunakan skrip import tempatan -- lihat docs ADMIN_SETUP.md.')) {
-        toast('Tulis CSV gagal: ' + (e && e.message ? e.message : String(e)), false);
+        const importRows = force ? rows.map(row => ({
+          ...row,
+          category: row.category || row.Kategori || '',
+          arrearsAmount: row.arrearsAmount ?? row.Amaun ?? row.amount ?? '',
+        })) : rows;
+        const result = await importUnitsFromArray(importRows, reportError);
+        if (result.batches && result.committed === result.batches && !result.skipped) {
+          try {
+            await setUnitsImportMeta({fileName, totalRows: importRows.length, source: force ? 'csv-force' : 'csv-import'});
+          } catch (error) {
+            reportError('Status kemas kini unit', error);
+          }
+        }
+        status.textContent = fileName + ' · ' + result.committed + '/' + result.batches +
+          ' kumpulan disimpan · ' + errors + ' ralat';
+        toast(status.textContent, errors === 0);
+      } catch (error) {
+        reportError('Import CSV', error);
+        status.textContent = fileName + ' · Import tidak selesai. Semak log untuk butiran.';
+        toast('Import tidak selesai. Semak Log Ralat Import CSV.', false);
+      } finally {
+        spinner.style.display = 'none';
       }
-    } finally { document.getElementById('spinner').style.display = 'none'; }
-  });
-
+    } finally {
+      csvImportRunning = false;
+    }
+  }
+  csvImportBtn?.addEventListener('click', () => runCsvImport());
+  csvForceWriteBtn?.addEventListener('click', () => runCsvImport(true));
   // --- Migration: preview & apply ---
   async function findMigrationCandidates(){
     if (!window.__FIRESTORE) throw new Error('firestore unavailable');

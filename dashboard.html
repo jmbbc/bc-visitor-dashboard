@@ -1041,6 +1041,11 @@
                   </div>
                 </div>
                 <div id="csvPreviewArea" class="card card-tight small" style="display:none;max-height:260px;overflow:auto"></div>
+                <details id="unitImportLog" class="card card-tight small" style="margin-top:8px">
+                  <summary>Log Ralat Import CSV</summary>
+                  <p id="unitImportLogStatus" role="status">Belum ada import dalam sesi ini.</p>
+                  <ol id="unitImportLogEntries" style="max-height:280px;overflow:auto;overflow-wrap:anywhere"></ol>
+                </details>
                 <div id="migrationPreviewArea" class="card card-tight small" style="display:none;max-height:320px;overflow:auto;margin-top:8px"></div>
                 <div id="unitEditArea" style="display:none;margin-top:8px" class="card card-tight">
                   <div style="display:grid;grid-template-columns:1fr 120px;gap:8px;align-items:center">
@@ -1246,7 +1251,7 @@
   <!-- Static units list used by admin views -->
   <script src="js/units-list.js"></script>
   <script type="module" src="js/dashboard-plate-search.mjs"></script>
-  <script type="module" src="js/dashboard.js?v=20261210-public-balance"></script>
+  <script type="module" src="js/dashboard.js?v=20261210-unit-import-log"></script>
   <script type="module" src="js/dashboard-payments.mjs?v=20261015-type-1"></script>
   <script type="module" src="js/dashboard-category-review.mjs?v=20260911-3"></script>
   <script type="module" src="js/dashboard-cooldown-maintenance.mjs?v=20260915-4"></script>
