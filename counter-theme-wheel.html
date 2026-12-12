@@ -4,7 +4,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Mock borang · Daftar Masuk Kaunter</title>
 <style>
-*{box-sizing:border-box}body{margin:0;background:#edf3fb;color:#142841;font:16px system-ui;padding:12px}main{max-width:390px;margin:auto;background:white;border:1px solid #d4e0ef;border-radius:18px;padding:16px}h1{font-size:22px;margin:4px 0}p{margin:8px 0 14px}small{color:#465e79}button,select{font:inherit;color:inherit;background:white;border:1px solid #bdcfe6;border-radius:9px;min-height:44px;padding:8px}button:focus-visible,.wheel:focus-visible{outline:2px solid #1260cb;outline-offset:2px}select,.wide{width:100%}.primary{background:#1556be;color:white;border-color:#1556be}.panel{margin-top:10px;padding:10px;border:1px solid #cadbf0;border-radius:12px}.columns{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;text-align:center}.wheel{height:132px;overflow-y:auto;overscroll-behavior:contain;scroll-snap-type:y mandatory;scrollbar-width:none;padding-block:44px;background:#f0f5fc;border-radius:8px}.wheel::-webkit-scrollbar{display:none}.wheel button{display:block;width:100%;height:44px;scroll-snap-align:center;border:0;background:transparent}.wheel button[aria-pressed=true]{background:#d5e6ff;color:#124b9f;font-weight:700}ul{padding:0;list-style:none}li{display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #e1eaf5;padding:4px 0}output{display:block;text-align:center;font-weight:700;margin:10px}.actions{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+*{box-sizing:border-box}body{margin:0;background:#edf3fb;color:#142841;font:16px var(--portal-font);padding:12px}main{max-width:390px;margin:auto;background:white;border:1px solid #d4e0ef;border-radius:18px;padding:16px}h1{font-size:22px;margin:4px 0}p{margin:8px 0 14px}small{color:#465e79}button,select{font:inherit;font-feature-settings:inherit;font-optical-sizing:inherit;color:inherit;background:white;border:1px solid #bdcfe6;border-radius:9px;min-height:44px;padding:8px}button:focus-visible,.wheel:focus-visible{outline:2px solid #1260cb;outline-offset:2px}select,.wide{width:100%}.primary{background:#1556be;color:white;border-color:#1556be}.panel{margin-top:10px;padding:10px;border:1px solid #cadbf0;border-radius:12px}.columns{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;text-align:center}.wheel{height:132px;overflow-y:auto;overscroll-behavior:contain;scroll-snap-type:y mandatory;scrollbar-width:none;padding-block:44px;background:#f0f5fc;border-radius:8px}.wheel::-webkit-scrollbar{display:none}.wheel button{display:block;width:100%;height:44px;scroll-snap-align:center;border:0;background:transparent}.wheel button[aria-pressed=true]{background:#d5e6ff;color:#124b9f;font-weight:700}ul{padding:0;list-style:none}li{display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #e1eaf5;padding:4px 0}output{display:block;text-align:center;font-weight:700;margin:10px}.actions{display:grid;grid-template-columns:1fr 1fr;gap:6px}
 .columns{gap:0;position:relative;border:1px solid #bdcfe6;border-radius:12px;background:#f6f8fc;overflow:hidden}
 .columns>div{line-height:32px;font-weight:650;background:linear-gradient(#e9eff8 32px,transparent 32px)}
 .columns>div+div{border-left:1px solid #cadbf0}
@@ -49,7 +49,8 @@ function saveSingleChoice() {
   if (!single) return;
   const code = values.join('-');
   byId('preview').dataset.selectedUnit = code;
-  byId('unit-confirm-hint').textContent = 'Unit dipilih secara automatik.';
+  byId('preview').textContent = 'Unit dipilih: ' + code;
+  byId('unit-confirm-hint').textContent = 'Semak unit ini sebelum daftar.';
 }
 
 function renderWheel(index) {
@@ -121,7 +122,7 @@ function renderChosen() {
 
 }
 wheels.forEach((_,index) => renderWheel(index));
-byId('preview').textContent = values.join('-');
+byId('preview').textContent = 'Cadangan: ' + values.join('-');
 byId('confirm').onclick = () => {
   const code = values.join('-');
   if (chosen.includes(code)) {
