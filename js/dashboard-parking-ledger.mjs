@@ -50,9 +50,29 @@ if(new URLSearchParams(location.search).get('preview')!=='1'){
    }
   }
 
-  stopReviews=sdk.onSnapshot(sdk.query(sdk.collection(window.__FIRESTORE,'parkingLedgerQueue'),sdk.where('status','==','review'),sdk.limit(20)),snapshot=>{
-   const list=status.querySelector('[data-ledger-reviews]');list.replaceChildren();if(snapshot.empty){list.textContent='Tiada penyelarasan tertangguh untuk semakan.';return;}
-   for(const item of snapshot.docs){const row=document.createElement('div'),label=document.createElement('p'),retry=document.createElement('button');label.textContent=item.id+': '+(item.data().message||'Caj berbayar atau pelarasan manual memerlukan semakan.');retry.className='btn-ghost';retry.textContent='Cuba penyelarasan semula';retry.dataset.retryUnit=item.id;retry.disabled=activeRetries.has(item.id);retry.addEventListener('click',()=>retryUnit(item.id,retry));row.append(label);
+  const list = status.querySelector('[data-ledger-reviews]');
+  const pageSize = 3;
+  let reviewPage = 0;
+  let reviewDocs = [];
+  function renderReviews() {
+   list.replaceChildren();
+   if (!reviewDocs.length) {
+    list.textContent = 'Tiada penyelarasan tertangguh untuk semakan.';
+    return;
+   }
+   const pageCount = Math.ceil(reviewDocs.length / pageSize);
+   reviewPage = Math.min(reviewPage, pageCount - 1);
+   list.innerHTML = '<div class="table-wrap ledger-review-table-wrap"><table class="ledger-review-table" aria-label="Penyelarasan caj parkir"><thead><tr><th scope="col">Unit</th><th scope="col">Isu</th><th scope="col">Tindakan</th></tr></thead><tbody></tbody></table></div>';
+   const body = list.querySelector('tbody');
+   const first = reviewPage * pageSize;
+   for (const item of reviewDocs.slice(first, first + pageSize)) {
+    const row = body.insertRow();
+    const unit = document.createElement('th');
+    unit.scope = 'row';
+    unit.textContent = item.id;
+    row.append(unit);
+    const issue = row.insertCell();
+    const action = row.insertCell();
     const message = item.data().message || '';
     const guidance = message.includes('reset bayaran bertindih')
       ? 'Semak tarikh parkir yang bertindih dan rekod bayaran yang memulakan kitaran baharu.'
@@ -61,22 +81,55 @@ if(new URLSearchParams(location.search).get('preview')!=='1'){
       : message.includes('Kategori asal tidak lengkap')
         ? 'Semak kategori atau baki tunggakan asal pada ID pendaftaran ini.'
         : /Lebih 100 rekod/i.test(message) ? 'Sejarah unit melebihi had penyelarasan automatik.' : '';
+    issue.textContent = message || 'Caj berbayar atau pelarasan manual memerlukan semakan.';
     if (guidance) {
-      const note = document.createElement('p');
-      note.className = 'small muted';
-      note.textContent = guidance;
-      row.append(note);
-    } else {
-     if (/^\d+ rekod perlu semakan$/.test(message)) {
-      const note = document.createElement('p');
-      note.className = 'small muted';
-      note.textContent = 'Butiran belum direkodkan. Cuba penyelarasan semula untuk mendapatkan ID dan sebab semakan.';
-      row.append(note);
-     }
-     row.append(retry);
+     action.textContent = guidance;
+     continue;
     }
-    list.append(row);}if(snapshot.size===20){const note=document.createElement('p');note.textContent='Memaparkan maksimum 20 unit untuk semakan.';list.append(note);}
-  },error=>{status.querySelector('[data-ledger-reviews]').textContent='Status penyelarasan tidak dapat dimuat: '+error.message;});
+    if (/^\d+ rekod perlu semakan$/.test(message)) {
+     const note = document.createElement('small');
+     note.textContent = 'Cuba semula untuk mendapatkan ID dan sebab semakan.';
+     action.append(note);
+    }
+    const retry = document.createElement('button');
+    retry.type = 'button';
+    retry.className = 'btn-ghost';
+    retry.textContent = 'Cuba semula';
+    retry.setAttribute('aria-label', 'Cuba penyelarasan semula untuk ' + item.id);
+    retry.dataset.retryUnit = item.id;
+    retry.disabled = activeRetries.has(item.id);
+    retry.addEventListener('click', () => retryUnit(item.id, retry));
+    action.append(retry);
+   }
+   if (pageCount > 1) {
+    const nav = document.createElement('nav');
+    nav.className = 'ledger-review-pagination';
+    nav.setAttribute('aria-label', 'Halaman semakan caj');
+    nav.innerHTML = '<button type="button" class="btn-ghost">Sebelumnya</button><span aria-live="polite"></span><button type="button" class="btn-ghost">Seterusnya</button>';
+    const [previous, label, next] = nav.children;
+    label.textContent = (first + 1) + '–' + Math.min(first + pageSize, reviewDocs.length) + ' daripada ' + reviewDocs.length;
+    previous.disabled = reviewPage === 0;
+    next.disabled = reviewPage === pageCount - 1;
+    previous.onclick = () => changeReviewPage(-1);
+    next.onclick = () => changeReviewPage(1);
+    list.append(nav);
+   }
+   if (reviewDocs.length === 20) {
+    const note = document.createElement('small');
+    note.textContent = 'Memaparkan maksimum 20 unit untuk semakan.';
+    list.append(note);
+   }
+  }
+  function changeReviewPage(offset) {
+   reviewPage += offset;
+   renderReviews();
+   const buttons = [...list.querySelectorAll('.ledger-review-pagination button')].filter(button => !button.disabled);
+   (offset < 0 ? buttons[0] : buttons.at(-1))?.focus();
+  }
+  stopReviews=sdk.onSnapshot(sdk.query(sdk.collection(window.__FIRESTORE,'parkingLedgerQueue'),sdk.where('status','==','review'),sdk.limit(20)),snapshot=>{
+   reviewDocs = snapshot.docs;
+   renderReviews();
+  },error=>{list.textContent='Status penyelarasan tidak dapat dimuat: '+error.message;});
   async function process(unit,job){
    if(inFlight.has(unit)||token!==generation)return;inFlight.add(unit);
    try{const result=await store.reconcile({unit,queuedResponseId:job.responseId});if(!result.skipped)window.dispatchEvent(new CustomEvent('dashboard:parking-usage-corrected',{detail:{unit}}));}

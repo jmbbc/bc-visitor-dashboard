@@ -137,6 +137,17 @@
     .tel-link:hover { text-decoration: underline; }
 
     .table-wrap { overflow-x:auto; }
+    .ledger-review-table-wrap { margin-top: 8px; border: 1px solid #cfe0dd; border-radius: 8px; }
+    .ledger-review-table { width: 100%; border-collapse: collapse; font-size: .75rem; line-height: 1.4; }
+    .ledger-review-table thead th { background: #eef7f5; color: #234640; }
+    .ledger-review-table th, .ledger-review-table td { padding: 7px 8px; text-align: left; vertical-align: top; border-bottom: 1px solid #e5eeec; white-space: normal; overflow-wrap: anywhere; }
+    .ledger-review-table tbody th { white-space: nowrap; }
+    .ledger-review-table tbody tr:last-child > * { border-bottom: 0; }
+    .ledger-review-table td:last-child { width: 36%; }
+    .ledger-review-table small { display: block; margin-bottom: 4px; }
+    .ledger-review-table button, .ledger-review-pagination button { font-size: inherit; min-height: 32px; white-space: normal; }
+    .ledger-review-pagination { display: flex; justify-content: flex-end; align-items: center; flex-wrap: wrap; gap: 6px; margin-top: 6px; font-size: .75rem; }
+
 
     .arrears-trend-toolbar {
       display:flex;
@@ -1257,7 +1268,7 @@
   <script type="module" src="js/dashboard-cooldown-maintenance.mjs?v=20260915-4"></script>
 <script type="module" src="js/charge-explanation-demo.mjs?v=20261014-1"></script>
 <script type="module" src="js/charge-calendar.mjs?v=20261015-type-1"></script>
-<script type="module" src="js/dashboard-parking-ledger.mjs?v=20261215-review-2"></script>
+<script type="module" src="js/dashboard-parking-ledger.mjs?v=20261215-review-table-1"></script>
 <script type="module" src="js/dashboard-resident-contacts.mjs?v=20261028-1"></script>
 <script type="module" src="js/data-management-tabs.mjs?v=1"></script>
 </body>
