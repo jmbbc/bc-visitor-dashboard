@@ -2222,6 +2222,12 @@ function buildWhatsAppUrlForSecurity(payload){
     ].join('\n'));
   });
   const blockSeparator = '\n------------------------------\n';
+  if (String(payload.category || '').trim() === 'Pelawat') {
+    const requiresReconciliation = String(payload.stayOver || '').trim() === 'Yes'
+      && !isParkingExempt(payload.vehicleType);
+    const parkingTotal = requiresReconciliation ? 'Menunggu penyelarasan' : 'RM 0.00';
+    blocks.push('Jumlah caj parkir: ' + parkingTotal);
+  }
   const text = encodeURIComponent(blocks.join(blockSeparator));
   // Web URL (works in browsers)
   const waWebUrl = `https://wa.me/${securityNumber}?text=${text}`;
