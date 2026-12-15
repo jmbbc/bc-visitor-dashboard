@@ -51,7 +51,7 @@ if(new URLSearchParams(location.search).get('preview')!=='1'){
   }
 
   const list = status.querySelector('[data-ledger-reviews]');
-  const pageSize = 3;
+  const pageSize = 50;
   let reviewPage = 0;
   let reviewDocs = [];
   function renderReviews() {
@@ -114,11 +114,6 @@ if(new URLSearchParams(location.search).get('preview')!=='1'){
     next.onclick = () => changeReviewPage(1);
     list.append(nav);
    }
-   if (reviewDocs.length === 20) {
-    const note = document.createElement('small');
-    note.textContent = 'Memaparkan maksimum 20 unit untuk semakan.';
-    list.append(note);
-   }
   }
   function changeReviewPage(offset) {
    reviewPage += offset;
@@ -126,7 +121,7 @@ if(new URLSearchParams(location.search).get('preview')!=='1'){
    const buttons = [...list.querySelectorAll('.ledger-review-pagination button')].filter(button => !button.disabled);
    (offset < 0 ? buttons[0] : buttons.at(-1))?.focus();
   }
-  stopReviews=sdk.onSnapshot(sdk.query(sdk.collection(window.__FIRESTORE,'parkingLedgerQueue'),sdk.where('status','==','review'),sdk.limit(20)),snapshot=>{
+  stopReviews=sdk.onSnapshot(sdk.query(sdk.collection(window.__FIRESTORE,'parkingLedgerQueue'),sdk.where('status','==','review')),snapshot=>{
    reviewDocs = snapshot.docs;
    renderReviews();
   },error=>{list.textContent='Status penyelarasan tidak dapat dimuat: '+error.message;});
