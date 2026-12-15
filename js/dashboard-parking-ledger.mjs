@@ -134,10 +134,16 @@ if(new URLSearchParams(location.search).get('preview')!=='1'){
    catch(error){
     console.warn('Penyelarasan caj unit memerlukan semakan:',unit,error.message);if(token!==generation || error.code==='parking-admin-session-changed' || window.__AUTH.currentUser?.uid!==user.uid)return;
     await sdk.runTransaction(window.__FIRESTORE,async tx=>{const ref=sdk.doc(window.__FIRESTORE,'parkingLedgerQueue',unit),current=await tx.get(ref);if(token!==generation || window.__AUTH.currentUser?.uid!==user.uid)return;if(current.exists()&&current.data().status==='pending'&&current.data().responseId===job.responseId&&current.data().requestedAt?.isEqual(job.requestedAt))tx.update(ref,{status:'review',message:error.message,processedAt:sdk.serverTimestamp(),processedBy:user.uid});}).catch(()=>{});
-   }finally{inFlight.delete(unit);const next=pending.get(unit);if(next&&(next.responseId!==job.responseId||!next.requestedAt?.isEqual(job.requestedAt)))process(unit,next);}
+   }finally{inFlight.delete(unit);const next=pending.get(unit);if(next?.requestedAt && (next.responseId!==job.responseId || !job.requestedAt || !next.requestedAt.isEqual(job.requestedAt)))process(unit,next);}
   }
-  stop=sdk.onSnapshot(sdk.query(sdk.collection(window.__FIRESTORE,'parkingLedgerQueue'),sdk.where('status','==','pending'),sdk.limit(10)),snapshot=>{
-   pending.clear();for(const item of snapshot.docs)pending.set(item.id,item.data());for(const [unit,job]of pending)process(unit,job);
+  stop=sdk.onSnapshot(sdk.query(sdk.collection(window.__FIRESTORE,'parkingLedgerQueue'),sdk.where('status','==','pending'),sdk.limit(10)),{includeMetadataChanges:true},snapshot=>{
+   pending.clear();
+   for(const item of snapshot.docs){
+    if(item.metadata.hasPendingWrites || item.metadata.fromCache)continue;
+    const job=item.data();
+    if(job.requestedAt)pending.set(item.id,job);
+   }
+   for(const [unit,job]of pending)process(unit,job);
   },error=>console.warn('Penyelarasan caj tidak tersedia:',error.message));
  });
 }
