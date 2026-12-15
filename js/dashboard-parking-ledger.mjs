@@ -74,17 +74,20 @@ if(new URLSearchParams(location.search).get('preview')!=='1'){
     const issue = row.insertCell();
     const action = row.insertCell();
     const message = item.data().message || '';
+    const invalidDate = /Invalid date range|Invalid date|Use YYYY-MM-DD|Julat tarikh parkir tidak sah/i.test(message);
     const guidance = message.includes('reset bayaran bertindih')
       ? 'Semak tarikh parkir yang bertindih dan rekod bayaran yang memulakan kitaran baharu.'
-      : /Invalid date range|Invalid date|Use YYYY-MM-DD|Julat tarikh parkir tidak sah/i.test(message)
+      : invalidDate
         ? 'Semak tarikh masuk dan keluar pada pendaftaran. Tarikh keluar mesti pada atau selepas tarikh masuk.'
       : message.includes('Kategori asal tidak lengkap')
         ? 'Semak kategori atau baki tunggakan asal pada ID pendaftaran ini.'
         : /Lebih 100 rekod/i.test(message) ? 'Sejarah unit melebihi had penyelarasan automatik.' : '';
     issue.textContent = message || 'Caj berbayar atau pelarasan manual memerlukan semakan.';
     if (guidance) {
-     action.textContent = guidance;
-     continue;
+     const note = document.createElement('small');
+     note.textContent = guidance;
+     action.append(note);
+     if (!invalidDate) continue;
     }
     if (/^\d+ rekod perlu semakan$/.test(message)) {
      const note = document.createElement('small');
