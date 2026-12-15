@@ -13,6 +13,15 @@ async function seed({extra=false,status='Pending Payment',paidSen=0}={}){
 }
 try{
  await seed();assert.equal((await store.reprice('TEST')).count,1);let c=(await sdk.getDoc(sdk.doc(db,'parkingCharges','a'))).data();assert.equal(c.amountSen,0);assert.equal(c.paymentStatus,'no_charge');assert.ok(c.lastChangeId);assert.equal((await sdk.getDoc(sdk.doc(db,'responses','a'))).data().unitCategory,'Kategori 1');assert.equal((await sdk.getDocs(sdk.collection(db,'audit'))).size,1);assert.equal((await store.reprice('TEST')).count,0);console.log('PASS audited zero charge and repeat update under committed rules');
+ for (const [balance,category,amount] of [[100,'Kategori 2',1000],[0.5,'Kategori 1',0]]) {
+  await env.withSecurityRulesDisabled(async ctx=>{
+   await sdk.updateDoc(sdk.doc(ctx.firestore(),'units','TEST'),{arrears:balance>1,arrearsAmount:balance});
+  });
+  assert.equal((await store.reprice('TEST')).count,1);
+  assert.equal((await sdk.getDoc(sdk.doc(db,'parkingCharges','a'))).data().amountSen,amount);
+  assert.equal((await sdk.getDoc(sdk.doc(db,'responses','a'))).data().unitCategory,category);
+ }
+ console.log('PASS 1 to 2 and 2 to 1 at RM0.50 on the same unpaid registration');
  await seed({extra:true});await store.reprice('TEST');assert.equal((await sdk.getDoc(sdk.doc(db,'parkingCharges','a'))).data().amountSen,2000);console.log('PASS two-day additional car remains RM20');
  for(const options of [{paidSen:1000},{status:'Checked In'},{status:'Checked Out'}]){await seed(options);assert.equal((await store.reprice('TEST')).count,0);assert.equal((await sdk.getDocs(sdk.collection(db,'audit'))).size,0);}console.log('PASS paid and entered records stay unchanged');
  const bad=createClearedUnitStore({db,auth:{currentUser:{uid:'guard',getIdTokenResult:async()=>({claims:{guard:true}})}},sdk});await assert.rejects(bad.reprice('TEST'),/Admin sahaja/);console.log('PASS guard cannot reprice');

@@ -1,4 +1,4 @@
-import {buildUnitParkingLedger} from './parking-unit-ledger.mjs?v=20261031-hs-1';
+import {buildUnitParkingLedger} from './parking-unit-ledger.mjs?v=20261215-date-review-1';
 import {malaysiaDate} from './charge-explanation-model.mjs';
 const sameTime=(a,b)=>a&&b&&a.seconds===b.seconds&&a.nanoseconds===b.nanoseconds;
 export function createUnitParkingLedgerStore({db,auth,sdk}){
@@ -16,7 +16,7 @@ export function createUnitParkingLedgerStore({db,auth,sdk}){
    const snapshots=await Promise.all(history.docs.map(d=>tx.get(d.ref))),rows=snapshots.filter(s=>s.exists()).map(s=>({...s.data(),id:s.id}));
    const lockRef=doc(db,'overnightLocks','unit-'+unit),reviewRef=doc(db,'parkingReviewQueue',unit);
    const [lock,review,queue]=await Promise.all([tx.get(lockRef),tx.get(reviewRef),tx.get(queueRef)]);
-   if(auth.currentUser!==user)throw Error('Sesi berubah.');if(!lock.exists())throw Error('Counter unit tiada.');
+   if (auth.currentUser?.uid !== user.uid) throw Object.assign(new Error('Sesi admin berubah.'), {code:'parking-admin-session-changed'});if(!lock.exists())throw Error('Counter unit tiada.');
    if(!rows.some(r=>r.id===lock.data().responseId)&&!String(lock.data().responseId).startsWith('admin-review-'))throw Error('Sejarah unit berubah atau tidak lengkap.');
    if(queuedResponseId&&queue.exists()&&queue.data().status!=='pending')return {skipped:true};
    if(queuedResponseId&&(!queue.exists()||queue.data().responseId!==queuedResponseId||!sameTime(queue.data().requestedAt,initialQueue.data().requestedAt)))throw Error('Permintaan pengiraan berubah. Cuba semula.');
@@ -34,23 +34,32 @@ export function createUnitParkingLedgerStore({db,auth,sdk}){
    let recalculated=0;const unresolved=[];
    for(const p of candidates){const r=p.record,c=charges.get(r.id),j=journals.get(r.id);
     const changed=c&&(c.amountSen!==p.totalSen||JSON.stringify(r.parkingDailyBreakdown||[])!==JSON.stringify(p.lines));
-    const automatic=j&&/^(Kiraan semula selepas tidak menggunakan parkir [A-Za-z0-9_-]+|Gabungan penggunaan parkir [A-Za-z0-9_-]+|Tunggakan selesai sebelum check-in)$/.test(j.reason||'')&&j.afterSen===c.amountSen&&c.amountSen===r.parkingQuote?.mainTotalSen&&sameTime(j.at,r.parkingQuote.calculatedAt);
+    const automatic=j&&/^(Kiraan semula selepas tidak menggunakan parkir [A-Za-z0-9_-]+|Gabungan penggunaan parkir [A-Za-z0-9_-]+|Tunggakan selesai sebelum check-in|Kategori tunggakan berubah sebelum check-in)$/.test(j.reason||'')&&j.afterSen===c.amountSen&&c.amountSen===r.parkingQuote?.mainTotalSen&&sameTime(j.at,r.parkingQuote.calculatedAt);
     const manual=c&&((c.lastChangeId&&!automatic)||c.amountSen!==r.parkingQuote?.mainTotalSen);
     const blockedReview=r.parkingReviewRequired&&!['automatic_ledger_pending','overlapping_or_out_of_order','usage_correction_requires_charge_review',''].includes(r.parkingReviewReason||'');
-    if(protectedCharge(c)||manual||blockedReview){if(changed||r.parkingReviewRequired||!r.parkingDailyBreakdown)unresolved.push(r.id);continue;}
+    const reviewReasons = [];
+    if (protectedCharge(c)) reviewReasons.push('rekod bayaran dilindungi');
+    if (manual) reviewReasons.push('caj rasmi berbeza atau pernah dilaraskan');
+    if (blockedReview) reviewReasons.push('semakan sedia ada: ' + r.parkingReviewReason);
+    if (reviewReasons.length) {
+     if (changed || r.parkingReviewRequired || !r.parkingDailyBreakdown) {
+      unresolved.push({id: r.id, reason: reviewReasons.join(', ')});
+     }
+     continue;
+    }
     const notes=unusedId?'Kiraan semula selepas tidak menggunakan parkir '+unusedId:'Gabungan penggunaan parkir '+target.id;
     saveCharge(r.id,c,p.totalSen,notes);
     const prior=p.priorState,priorSnapshot=prior?{exists:true,category:prior.category,mainUsageDays:prior.mainUsageDays,cycleStart:date(prior.cycleStart),lastMainEnd:date(prior.lastMainEnd),lastAnyEnd:date(prior.lastAnyEnd),policyVersion:prior.policyVersion||p.quote.policyVersion}:{exists:false};
     tx.update(doc(db,'responses',r.id),{...(['Pending','Pending Payment',''].includes(r.status||'')?{status:p.totalSen?'Pending Payment':'Pending'}:{}),parkingQuote:{...p.quote,calculatedAt:stamp},parkingDailyBreakdown:p.lines,parkingLedgerVersion:ledger.version,parkingUsageEnd:date(p.lines.map(l=>l.date).sort().at(-1)||malaysiaDate(r.etd||r.eta)),parkingPriorState:priorSnapshot,parkingReviewRequired:false,parkingReviewReason:p.exempt?'vehicle_type_exempt':'',updatedAt:stamp});
     tx.set(doc(collection(db,'audit')),{ts:stamp,userId:by,rowId:r.id,unit,field:'parking_charge',old:{quote:r.parkingQuote||null,daily:r.parkingDailyBreakdown||null,officialAmountSen:c?.amountSen??null},new:{quote:p.quote,daily:p.lines,amountSen:p.totalSen},action:'recalculate_unit_vehicle_days',notes});recalculated++;
    }
-   for(const id of unresolved)tx.update(doc(db,'responses',id),{parkingReviewRequired:true,parkingReviewReason:'usage_correction_requires_charge_review',updatedAt:stamp});
+   for(const {id} of unresolved)tx.update(doc(db,'responses',id),{parkingReviewRequired:true,parkingReviewReason:'usage_correction_requires_charge_review',updatedAt:stamp});
    const state=ledger.state,update={parkingReviewRequired:false,parkingReviewedAt:stamp,parkingReviewedBy:by,updatedAt:stamp};
    if(state)Object.assign(update,{parkingCategory:state.category,mainUsageDays:state.mainUsageDays,cycleStart:date(state.cycleStart),lastMainEnd:date(state.lastMainEnd),lastAnyEnd:date(state.lastAnyEnd),parkingPolicyVersion:state.policyVersion});else update.mainUsageDays=0;
    if(unusedId||!ledger.latest||ledger.latest.id!==lock.data().responseId){if(unusedId)update.parkingCorrectionResponseId=unusedId;if(ledger.latest)Object.assign(update,{startDate:ledger.latest.eta,endDate:ledger.latest.etd||ledger.latest.eta,responseId:ledger.latest.id,amendToken:ledger.latest.amendToken||'',stayOver:'Yes'});else Object.assign(update,{responseId:unusedId||target.id,stayOver:'No'});}
    tx.update(lockRef,update);
    if(review.exists()&&review.data().status==='pending'&&state)tx.update(reviewRef,{status:'resolved',finalCategory:state.category,finalMainUsageDays:state.mainUsageDays,finalCycleStart:date(state.cycleStart),finalLastMainEnd:date(state.lastMainEnd),finalLastAnyEnd:date(state.lastAnyEnd),resolutionReason:'Gabungan penggunaan harian selesai',resolvedBy:by,resolvedByEmail:user.email||'',resolvedAt:stamp});
-   if(queue.exists())tx.update(queueRef,{status:unresolved.length?'review':'done',processedAt:stamp,processedBy:by,message:unresolved.length+' rekod perlu semakan'});
+   if(queue.exists())tx.update(queueRef,{status:unresolved.length?'review':'done',processedAt:stamp,processedBy:by,message:unresolved.length+' rekod perlu semakan'+(unresolved.length ? ': '+unresolved.map(({id,reason})=>id+' ('+reason+')').join('; ') : '')});
    tx.set(doc(collection(db,'audit')),{ts:stamp,userId:by,rowId:target.id,unit,field:'parking_usage',old:'registered',new:unusedId?'not_used':'merged',action:unusedId?'mark_parking_unused':'merge_unit_vehicle_days',notes:reason,affectedRegistrationIds:candidates.map(p=>p.record.id),counterRestored:true});
    return {restored:true,affected:unresolved.length,recalculated};
   });

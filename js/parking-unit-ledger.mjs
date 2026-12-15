@@ -31,7 +31,12 @@ export function buildUnitParkingLedger(records,{unit,from,excludedId=null}={}){
  const dates=new Map(),plans=new Map();
  for(const r of selected){if(parkingVehicleClass(r)==='unknown')throw Error('Jenis kenderaan tidak lengkap: '+r.id);const cat=snapshotCategory(r);if(!cat)throw Error('Kategori asal tidak lengkap: '+r.id);const vehicles=registrationVehicles(r);if(!vehicles.length)throw Error('Nombor kenderaan tidak lengkap: '+r.id);
   plans.set(r.id,{record:r,lines:[],totalSen:0});
-  for(const vehicle of vehicles){const range=datesInclusive(vehicle.start,vehicle.end);if(range.length>30)throw Error('Tempoh kenderaan melebihi 30 hari.');for(const date of range){if(!dates.has(date))dates.set(date,[]);dates.get(date).push({id:r.id,cat,plate:vehicle.plate,index:vehicle.index,created:millis(r.createdAt)});}}
+  for(const vehicle of vehicles){let range;
+   try {
+    range=datesInclusive(vehicle.start,vehicle.end);
+   } catch {
+    throw Error('Julat tarikh parkir tidak sah: '+r.id+' ('+(vehicle.start||'tarikh masuk kosong')+' hingga '+(vehicle.end||'tarikh keluar kosong')+').');
+   }if(range.length>30)throw Error('Tempoh kenderaan melebihi 30 hari.');for(const date of range){if(!dates.has(date))dates.set(date,[]);dates.get(date).push({id:r.id,cat,plate:vehicle.plate,index:vehicle.index,created:millis(r.createdAt)});}}
  }
  const daily=[];
  for(const [date,allocations]of [...dates].sort(([a],[b])=>a.localeCompare(b))){

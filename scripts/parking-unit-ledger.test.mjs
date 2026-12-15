@@ -14,3 +14,7 @@ test('calendar and explanation sum allocated daily charges without counting shar
 test('explicit zero-counter snapshot preserves completed payment reset before later non-overlapping use',()=>{const a=r('a','2026-10-01','2026-10-03'),b={...r('b','2026-10-04','2026-10-06'),parkingPriorState:{exists:true,category:1,mainUsageDays:0}};const x=buildUnitParkingLedger([a,b],{unit:'TEST',from:'2026-10-04'});assert.equal(x.plans.length,1);assert.equal(x.plans[0].totalSen,0);assert.equal(x.state.mainUsageDays,3)});
 
 test('payment reset remains valid when category 1 changes to category 2',()=>{const a=r('a','2026-10-01','2026-10-03'),b={...r('b','2026-10-04','2026-10-06','CAR1',2),parkingPriorState:{exists:true,category:1,mainUsageDays:0}};const x=buildUnitParkingLedger([a,b],{unit:'TEST',from:'2026-10-04'});assert.equal(x.plans[0].quote.mainStartDay,1);assert.equal(x.plans[0].totalSen,1000)});
+test('invalid parking dates identify the registration and date range',()=>{
+ const record={...r('bad','2026-10-13','2026-10-14'),vehicleRowsDetailed:[{plate:'CAR1',startDate:'2026-10-15',endDate:'2026-10-14'}]};
+ assert.throws(()=>buildUnitParkingLedger([record],{unit:'TEST'}),/Julat tarikh parkir tidak sah: bad \(2026-10-15 hingga 2026-10-14\)/);
+});

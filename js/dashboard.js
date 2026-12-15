@@ -1,5 +1,5 @@
 import {currentUnitArrears} from './unit-arrears-display.mjs?v=20261031-1';
-import {createClearedUnitStore,isClearedUnit} from './cleared-unit-store.mjs?v=20261031-1';
+import {createClearedUnitStore,isClearedUnit,unitBalanceCategory} from './cleared-unit-store.mjs?v=20261215-category-reprice-1';
 import {validateHomestayLots,quoteHomestayParking} from './homestay-model.mjs?v=20261031-all-1';
 import {isParkingExempt} from './parking-vehicle-type.mjs?v=20261015-type-1';
 import {registrationVehicles} from './parking-unit-ledger.mjs?v=20261031-hs-1';
@@ -1805,7 +1805,7 @@ function parseCSV(text){
   return rows;
 }
 
-async function repriceClearedUnit(unitId, reportError){
+async function repriceUnitParking(unitId, reportError){
   try {
     const sdk=await import('https://www.gstatic.com/firebasejs/9.23.0/firebase-firestore.js');
     const result=await createClearedUnitStore({db:window.__FIRESTORE,auth:window.__AUTH,sdk}).reprice(unitId);
@@ -1840,12 +1840,12 @@ async function saveUnitToFirestore(unitId, data){
   renderSummaryWithSearch(responseCache.rows || []);
   renderUnitsList();
   toast('Unit disimpan');
-  if(isClearedUnit(data))await repriceClearedUnit(unitId);
+  if ([1,2].includes(unitBalanceCategory(data))) await repriceUnitParking(unitId);
 }
 
 async function importUnitsFromArray(rows, reportError){
   if (!window.__FIRESTORE) throw new Error('firestore unavailable');
-  const clearedIds=[...new Set(rows.filter(r=>Number(r.arrearsAmount)===0 && String(r.arrears).toLowerCase()==='false' && Number(unitsCache[(r.unitId||r.unit||r.Unit||'').trim()]?.arrearsAmount)>0).map(r=>(r.unitId||r.unit||r.Unit||'').trim()))];
+  const repricingIds = new Set();
   // rows: array of objects with unitId, category, arrears, arrearsAmount
   const BATCH_SIZE = 10;
   const batches = [];
@@ -1861,6 +1861,10 @@ async function importUnitsFromArray(rows, reportError){
     }
     const amount = (r.arrearsAmount !== undefined && r.arrearsAmount !== null && r.arrearsAmount !== '') ? Number(r.arrearsAmount) : null;
     const data = { category: (r.category || '').trim(), arrears: String(r.arrears || '').toLowerCase() === 'true', arrearsAmount: amount };
+    const previousCategory = unitBalanceCategory(unitsCache[id]);
+    const nextCategory = unitBalanceCategory(data);
+    if (nextCategory !== previousCategory && [1,2].includes(nextCategory)
+        && ([1,2].includes(previousCategory) || isClearedUnit(data))) repricingIds.add(id);
     writeUnitAndPublicBalance(currentBatch, id, { ...data, lastUpdatedAt: serverTimestamp(), lastUpdatedBy: who.textContent || 'admin' });
     batchUnits.push(id);
     if (batchUnits.length >= BATCH_SIZE) {
@@ -1902,7 +1906,7 @@ async function importUnitsFromArray(rows, reportError){
   }
   renderUnitsList();
   renderSummaryWithSearch(responseCache.rows || []);
-  for (const id of clearedIds) if (savedUnits.has(id)) await repriceClearedUnit(id, reportError);
+  for (const id of repricingIds) if (savedUnits.has(id)) await repriceUnitParking(id, reportError);
   return { batches: batches.length, committed: success, skipped };
 }
 

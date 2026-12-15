@@ -10,6 +10,35 @@ test('additional vehicle still costs RM20 for two overlapping days',()=>{const r
 test('continuing category 2 usage does not receive a false cooldown reset',()=>{const a={...row('a','2026-10-10','2026-10-12'),status:'Checked Out'},b=row('b');const p=planClearedUnit([a,b],new Map([['a',{...charge,paidSen:1000,paymentStatus:'paid'}],['b',charge]]),'TEST');assert.deepEqual(p.eligible.map(x=>x.id),['b']);assert.equal(p.plans[0].totalSen,1500);});
 test('completed three day cooldown starts free category 1 entitlement',()=>{const a={...row('a','2026-10-07','2026-10-09'),status:'Checked Out'},b=row('b');const p=planClearedUnit([a,b],new Map([['a',{...charge,paidSen:1000}],['b',charge]]),'TEST');assert.equal(p.plans[0].totalSen,0);});
 test('repeating the update is idempotent and other categories are not changed',()=>{const r={...row('a'),unitCategory:'Kategori 1',unitArrears:false,unitArrearsAmount:0};assert.equal(planClearedUnit([r,{...row('b'),category:'Homestay'}],new Map(),'TEST').eligible.length,0);});
-function memoryStore(r,c=charge){const db=new Map([['units/TEST',{arrears:false,arrearsAmount:0}],['responses/a',r],['overnightLocks/unit-TEST',{responseId:'a'}],['parkingCharges/a',c]]),writes=[];let seq=0;const snapshot=path=>({id:path.split('/').at(-1),ref:path,exists:()=>db.has(path),data:()=>db.get(path)});const sdk={doc:(...x)=>x.length===1?x[0]+'/auto'+(++seq):x.filter(v=>v!==db).join('/'),collection:(...x)=>x.filter(v=>v!==db).join('/'),query:()=>'',where:()=>{},limit:()=>{},getDocs:async()=>({size:1,docs:[snapshot('responses/a')]}),serverTimestamp:()=>({seconds:1}),Timestamp:{fromDate:d=>d.toISOString()},runTransaction:async(_,fn)=>fn({get:async path=>snapshot(path),set:(...args)=>writes.push(['set',...args]),update:(...args)=>writes.push(['update',...args])})};const user={uid:'ADMIN',getIdTokenResult:async()=>({claims:{admin:true}})};return {store:createClearedUnitStore({db,auth:{currentUser:user},sdk}),writes};}
+function memoryStore(r,c=charge){const db=new Map([['units/TEST',{arrears:false,arrearsAmount:0}],['responses/a',r],['overnightLocks/unit-TEST',{responseId:'a'}],['parkingCharges/a',c]]),writes=[];let seq=0;const snapshot=path=>({id:path.split('/').at(-1),ref:path,exists:()=>db.has(path),data:()=>db.get(path)});const sdk={doc:(...x)=>x.length===1?x[0]+'/auto'+(++seq):x.filter(v=>v!==db).join('/'),collection:(...x)=>x.filter(v=>v!==db).join('/'),query:()=>'',where:()=>{},limit:()=>{},getDocs:async()=>({size:1,docs:[snapshot('responses/a')]}),serverTimestamp:()=>({seconds:1}),Timestamp:{fromDate:d=>d.toISOString()},runTransaction:async(_,fn)=>fn({get:async path=>snapshot(path),set:(...args)=>writes.push(['set',...args]),update:(...args)=>writes.push(['update',...args])})};const user={uid:'ADMIN',getIdTokenResult:async()=>({claims:{admin:true}})};return {db,store:createClearedUnitStore({db,auth:{currentUser:user},sdk}),writes};}
 test('transaction updates official charge, response, counter and audit together',async()=>{const {store,writes}=memoryStore(row('a'));assert.equal((await store.reprice('TEST')).count,1);assert.ok(writes.some(w=>w[1]==='parkingCharges/a'&&w[2].amountSen===0));assert.ok(writes.some(w=>w[1]==='responses/a'&&w[2].unitArrearsAmount===0));assert.ok(writes.some(w=>w[1]==='overnightLocks/unit-TEST'));assert.ok(writes.some(w=>w[1].startsWith('audit/')));});
 test('fresh transaction payment/check-in state prevents all writes',async()=>{for(const [r,c] of [[row('a'),{...charge,paidSen:1000,paymentStatus:'paid'}],[{...row('a'),status:'Checked In'},charge]]){const {store,writes}=memoryStore(r,c);assert.equal((await store.reprice('TEST')).count,0);assert.equal(writes.length,0);}});
+
+test('one unpaid booking reprices 1 to 2 then back to 1 at RM0.50',async()=>{
+ const initial={...row('a',undefined,undefined,1),unitArrears:false,unitArrearsAmount:0,status:'Pending',parkingQuote:{mainTotalSen:0,mainStartDay:1}};
+ const {db,store,writes}=memoryStore(initial,{amountSen:0,paidSen:0,paymentStatus:'no_charge'});
+ for(const [balance,label,expected] of [
+  [{arrears:true,arrearsAmount:100},'Kategori 2',1000],
+  [{arrears:false,arrearsAmount:0.50},'Kategori 1',0]
+ ]){
+  db.set('units/TEST',balance);
+  assert.equal((await store.reprice('TEST')).count,1);
+  for(const [op,path,value] of writes.splice(0)){
+   db.set(path,op==='update'?{...db.get(path),...value}:value);
+  }
+  assert.equal(db.get('responses/a').unitCategory,label);
+  assert.equal(db.get('responses/a').unitArrearsAmount,balance.arrearsAmount);
+  assert.equal(db.get('responses/a').parkingQuote.mainTotalSen,expected);
+  assert.equal(db.get('parkingCharges/a').amountSen,expected);
+  assert.equal((await store.reprice('TEST')).count,0);
+  assert.equal(writes.length,0);
+ }
+});
+test('legacy automatic adjustment can be recalculated, but a manual one stays protected',async()=>{
+ for(const [reason,count] of [['Tunggakan selesai sebelum check-in',1],['Manual',0]]){
+  const {db,store}=memoryStore({...row('a'),unitCategory:'Kategori 1'},{...charge,lastChangeId:'prior'});
+  db.set('units/TEST',{arrears:true,arrearsAmount:100});
+  db.set('parkingCharges/a/changes/prior',{reason});
+  assert.equal((await store.reprice('TEST')).count,count);
+ }
+});
