@@ -1,7 +1,7 @@
 import * as sdk from 'https://www.gstatic.com/firebasejs/9.23.0/firebase-firestore.js';
 import {onAuthStateChanged} from 'https://www.gstatic.com/firebasejs/9.23.0/firebase-auth.js';
 import './firebase-init.js';
-import {createUnitParkingLedgerStore} from './parking-unit-ledger-store.mjs?v=20261215-review-2';
+import {createUnitParkingLedgerStore} from './parking-unit-ledger-store.mjs?v=20261216-paid-review-1';
 if(new URLSearchParams(location.search).get('preview')!=='1'){
  let stop=null,stopReviews=null,generation=0;
  onAuthStateChanged(window.__AUTH,async user=>{
@@ -103,6 +103,29 @@ if(new URLSearchParams(location.search).get('preview')!=='1'){
     retry.disabled = activeRetries.has(item.id);
     retry.addEventListener('click', () => retryUnit(item.id, retry));
     action.append(retry);
+    if (/^\d+ rekod perlu semakan:/.test(message) && message.includes('rekod bayaran dilindungi')) {
+     const confirm = document.createElement('button');
+     confirm.type = 'button';
+     confirm.className = 'btn-ghost';
+     confirm.textContent = 'Sahkan semakan dan kekalkan bayaran';
+     confirm.addEventListener('click', async () => {
+      const reason = window.prompt('Sebab mengesahkan semakan untuk ' + item.id + ' dan mengekalkan caj serta bayaran');
+      if (reason === null) return;
+      confirm.disabled = true;
+      const feedback = document.createElement('p');
+      feedback.setAttribute('role', 'status');
+      retryResults.prepend(feedback);
+      try {
+       await store.confirmPaidReview(item.id, item.data(), reason);
+       feedback.textContent = item.id + ' — Semakan selesai. Caj dan bayaran dikekalkan.';
+       window.dispatchEvent(new CustomEvent('dashboard:parking-usage-corrected',{detail:{unit:item.id}}));
+      } catch (error) {
+       feedback.textContent = item.id + ' — ' + error.message;
+       confirm.disabled = false;
+      }
+     });
+     action.append(confirm);
+    }
    }
    if (pageCount > 1) {
     const nav = document.createElement('nav');

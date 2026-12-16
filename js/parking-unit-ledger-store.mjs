@@ -3,7 +3,51 @@ import {malaysiaDate} from './charge-explanation-model.mjs';
 const sameTime=(a,b)=>a&&b&&a.seconds===b.seconds&&a.nanoseconds===b.nanoseconds;
 export function createUnitParkingLedgerStore({db,auth,sdk}){
  const {doc,collection,query,where,limit,getDocs,getDoc,runTransaction,serverTimestamp,Timestamp}=sdk;
- return {async reconcile({unit,unusedId=null,reason='',confirmId=null,queuedResponseId=null}){
+ return {
+ async confirmPaidReview(unit, expectedJob, reason) {
+  const user = auth.currentUser;
+  if (!user || (await user.getIdTokenResult()).claims.admin !== true) throw Error('Admin sahaja.');
+  const notes = reason.trim();
+  if (notes.length < 8 || notes.length > 400) throw Error('Masukkan sebab semakan antara 8 dan 400 aksara.');
+  const ref = doc(db, 'parkingLedgerQueue', unit);
+  return runTransaction(db, async tx => {
+   const queue = await tx.get(ref);
+   const job = queue.data();
+   if (!job || job.status !== 'review' || job.message !== expectedJob.message ||
+       job.responseId !== expectedJob.responseId || !sameTime(job.requestedAt, expectedJob.requestedAt)) {
+    throw Error('Giliran semakan telah berubah. Muat semula senarai.');
+   }
+   const entries = [...job.message.matchAll(/([A-Za-z0-9_-]+) \(([^()]*)\)/g)];
+   const count = Number(job.message.match(/^(\d+) rekod perlu semakan:/)?.[1]);
+   if (!entries.length || entries.length !== count || new Set(entries.map(entry => entry[1])).size !== count ||
+       entries.some(entry => !entry[2].startsWith('rekod bayaran dilindungi') || entry[2].includes('semakan sedia ada'))) {
+    throw Error('Giliran ini mempunyai isu lain yang perlu diselesaikan terlebih dahulu.');
+   }
+   const records = await Promise.all(entries.map(async ([,id]) => {
+    const responseRef = doc(db, 'responses', id);
+    const [response, charge] = await Promise.all([tx.get(responseRef), tx.get(doc(db, 'parkingCharges', id))]);
+    const row = response.data(), payment = charge.data();
+    if (row?.hostUnit !== unit || row.parkingReviewRequired !== true ||
+        row.parkingReviewReason !== 'usage_correction_requires_charge_review' ||
+        !Number.isSafeInteger(payment?.amountSen) || payment.amountSen <= 0 ||
+        !Number.isSafeInteger(payment.paidSen) || payment.paidSen < payment.amountSen ||
+        !['paid','overpaid'].includes(payment.paymentStatus)) {
+     throw Error('Rekod atau bayaran berubah untuk ' + id + '.');
+    }
+    return {id, responseRef, amountSen:payment.amountSen, paidSen:payment.paidSen, paymentStatus:payment.paymentStatus};
+   }));
+   if (auth.currentUser?.uid !== user.uid) throw Error('Sesi admin berubah.');
+   const stamp = serverTimestamp();
+   for (const {id, responseRef, amountSen, paidSen, paymentStatus} of records) {
+    tx.update(responseRef, {parkingReviewRequired:false, parkingReviewReason:'', updatedAt:stamp});
+    tx.set(doc(collection(db, 'audit')), {ts:stamp, userId:user.uid, rowId:id, unit,
+     field:'parking_charge', action:'confirm_paid_parking_review', notes, amountSen, paidSen, paymentStatus});
+   }
+   tx.update(ref, {status:'done', processedAt:stamp, processedBy:user.uid, message:'Semakan manual selesai. Caj dan bayaran dikekalkan.'});
+   return {count:records.length};
+  });
+ },
+ async reconcile({unit,unusedId=null,reason='',confirmId=null,queuedResponseId=null}){
   const user=auth.currentUser;if(!user||(await user.getIdTokenResult()).claims.admin!==true)throw Error('Admin sahaja.');
   if(!unit||!/^[A-Za-z0-9-]{1,40}$/.test(unit))throw Error('Unit tidak sah.');
   if(unusedId&&(confirmId!==unusedId||reason.trim().length<3||reason.trim().length>400))throw Error('Isi remark 3–400 aksara dan taip ID pendaftaran tepat.');
