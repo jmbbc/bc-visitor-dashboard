@@ -109,7 +109,7 @@ if(new URLSearchParams(location.search).get('preview')!=='1'){
       });
       action.append(finish);
      }
-     if (!invalidDate) continue;
+     if (!invalidDate && !message.includes('Kategori asal tidak lengkap')) continue;
     }
     if (/^\d+ rekod perlu semakan$/.test(message)) {
      const note = document.createElement('small');
@@ -162,6 +162,7 @@ if(new URLSearchParams(location.search).get('preview')!=='1'){
     next.onclick = () => changeReviewPage(1);
     list.append(nav);
    }
+
   }
   function changeReviewPage(offset) {
    reviewPage += offset;
