@@ -409,6 +409,7 @@ service cloud.firestore {
         && (data.stayOver is string || !('stayOver' in data))
         && (data.eta is timestamp)
         && (data.etd is timestamp || data.etd == null || !('etd' in data))
+        && (data.get('etd', null) == null || data.etd >= data.eta)
         && (data.vehicleNo is string || !('vehicleNo' in data))
         && (data.vehicleNumbers is list || !('vehicleNumbers' in data))
         && (data.vehicleRowsDetailed is list || !('vehicleRowsDetailed' in data))
