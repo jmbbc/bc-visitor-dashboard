@@ -13,6 +13,20 @@ test('calendar and explanation sum allocated daily charges without counting shar
 
 test('explicit zero-counter snapshot preserves completed payment reset before later non-overlapping use',()=>{const a=r('a','2026-10-01','2026-10-03'),b={...r('b','2026-10-04','2026-10-06'),parkingPriorState:{exists:true,category:1,mainUsageDays:0}};const x=buildUnitParkingLedger([a,b],{unit:'TEST',from:'2026-10-04'});assert.equal(x.plans.length,1);assert.equal(x.plans[0].totalSen,0);assert.equal(x.state.mainUsageDays,3)});
 
+test('a later independent cycle leaves an older overlapping reset outside recalculation',()=>{
+ const reset={exists:true,category:1,mainUsageDays:0};
+ const paid=r('paid','2026-11-30','2026-12-02','WSU777');
+ const overlap={...r('overlap','2026-12-01','2026-12-02'),parkingPriorState:reset};
+ const retained={...r('wpu','2026-12-05','2026-12-07','WPU7159'),parkingPriorState:reset};
+ const duplicate={...retained,id:'duplicate',parkingUnused:true};
+ const absent=r('apd','2026-12-12','2026-12-13','APD682');
+ const rows=[paid,overlap,retained,duplicate,absent];
+ assert.throws(()=>buildUnitParkingLedger(rows,{unit:'TEST',from:'2026-12-01'}),/reset bayaran bertindih/);
+ const result=buildUnitParkingLedger(rows,{unit:'TEST',from:'2026-12-05',excludedId:'apd'});
+ assert.deepEqual(result.plans.map(plan=>plan.record.id),['wpu']);
+ assert.deepEqual(result.daily.map(day=>day.date),['2026-12-05','2026-12-06','2026-12-07']);
+ assert.equal(result.state.mainUsageDays,3);
+});
 test('payment reset remains valid when category 1 changes to category 2',()=>{const a=r('a','2026-10-01','2026-10-03'),b={...r('b','2026-10-04','2026-10-06','CAR1',2),parkingPriorState:{exists:true,category:1,mainUsageDays:0}};const x=buildUnitParkingLedger([a,b],{unit:'TEST',from:'2026-10-04'});assert.equal(x.plans[0].quote.mainStartDay,1);assert.equal(x.plans[0].totalSen,1000)});
 test('invalid parking dates identify the registration and date range',()=>{
  const record={...r('bad','2026-10-13','2026-10-14'),vehicleRowsDetailed:[{plate:'CAR1',startDate:'2026-10-15',endDate:'2026-10-14'}]};

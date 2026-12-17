@@ -1,4 +1,4 @@
-import {buildUnitParkingLedger,registrationVehicles} from './parking-unit-ledger.mjs?v=20261217-cooldown-resolution';
+import {buildUnitParkingLedger,registrationVehicles} from './parking-unit-ledger.mjs?v=20261217-usage-review';
 import {malaysiaDate} from './charge-explanation-model.mjs';
 const sameTime=(a,b)=>a&&b&&a.seconds===b.seconds&&a.nanoseconds===b.nanoseconds;
 export function createUnitParkingLedgerStore({db,auth,sdk}){
@@ -78,7 +78,15 @@ export function createUnitParkingLedgerStore({db,auth,sdk}){
     Number.isSafeInteger(checkpoint.mainUsageDays) && checkpoint.mainUsageDays>=0 &&
     checkpoint.cycleStart && checkpoint.cycleStart<=checkpoint.lastMainEnd &&
     checkpoint.lastMainEnd<=checkpoint.lastAnyEnd;
-   const from=malaysiaDate(target.eta);
+   let from=malaysiaDate(target.eta);
+   if(unusedId&&decision?.status==='pending'&&decision.reasons?.length===1&&decision.reasons[0]==='parking_usage_correction'){
+    for(const row of rows){
+     if(row.parkingUnused||row.status==='Cancelled Before Entry'||row.parkingReviewRequired!==true||
+        row.parkingReviewReason!=='usage_correction_requires_charge_review')continue;
+     const start=malaysiaDate(row.eta);
+     if(start&&start<from)from=start;
+    }
+   }
    if(applyCooldownDecision){
     if(queue.data()?.message!=='Kitaran memerlukan semakan: reset bayaran bertindih' ||
        !validCheckpoint || from<checkpoint.cycleStart || from>checkpoint.lastAnyEnd) throw Error('Keputusan cooldown tidak sepadan dengan giliran ini.');
