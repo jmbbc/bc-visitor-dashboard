@@ -13,15 +13,20 @@ export function createUnusedParkingStore({db,auth,sdk}){
    const all=await Promise.all(history.docs.map(d=>tx.get(d.ref)));const [lock,charge,queue]=await Promise.all([tx.get(lockRef),tx.get(chargeRef),tx.get(queueRef)]);
    if(auth.currentUser!==user)throw Error('Sesi berubah.');if(!lock.exists())throw Error('Rekod counter unit tiada. Pembetulan perlu semakan teknikal.');const rows=all.filter(s=>s.exists()).map(s=>({...s.data(),id:s.id}));const target=rows.find(r=>r.id===id);if(!target||target.hostUnit!==unit)throw Error('Rekod berubah. Muat semula.');
    if(lock.exists()&&!rows.some(r=>r.id===lock.data().responseId)&&!String(lock.data().responseId).startsWith('admin-review-'))throw Error('Sejarah berubah atau lock lama tidak lengkap. Muat semula untuk semakan.');
-   if(queue.exists()&&queue.data().status==='pending'&&!(target.parkingUnused&&queue.data().reasons?.every(r=>r==='parking_usage_correction')))throw Error('Unit sudah menunggu semakan. Selesaikan semakan sedia ada dahulu.');
+   const pending=queue.data()?.status==='pending';
+   const reasons=queue.data()?.reasons;
+   const pendingUsage=pending&&reasons?.length===1&&reasons[0]==='parking_usage_correction';
+   if(pending&&!pendingUsage)throw Error('Unit sudah menunggu semakan. Selesaikan semakan sedia ada dahulu.');
    const laterIds=rows.filter(r=>r.id!==id&&r.category==='Pelawat'&&String(r.stayOver).toLowerCase()==='yes'&&!r.parkingUnused&&r.status!=='Cancelled Before Entry').map(r=>r.id);
    const laterCharges=await Promise.all(laterIds.map(key=>tx.get(doc(db,'parkingCharges',key))));
    const laterMap=new Map(laterIds.map((key,i)=>[key,laterCharges[i]]));
    const journals=new Map();
    await Promise.all(laterIds.map(async key=>{const data=laterMap.get(key).exists()?laterMap.get(key).data():null;if(data?.lastChangeId)journals.set(key,await tx.get(doc(db,'parkingCharges',key,'changes',data.lastChangeId)));}));
    const c=charge.exists()?charge.data():null;if(c&&(!Number.isSafeInteger(c.paidSen)||c.paidSen!==0||c.lastReceiptId||['paid','partial','overpaid'].includes(c.paymentStatus)))throw Error('Bayaran sudah direkod atau data bayaran tidak lengkap; pembetulan dihentikan.');
-   const plan=planUnusedParking(rows,id),by=user.uid,stamp=serverTimestamp();
-   tx.update(targetRef,{status:'Cancelled Before Entry',parkingUnused:true,parkingUnusedReason:reason.trim(),parkingUnusedBy:by,parkingUnusedAt:stamp,parkingReviewRequired:!plan.complete,updatedAt:stamp});
+   const checked=planUnusedParking(rows,id);
+   const plan=pendingUsage?{complete:false,affected:[]}:checked;
+   const by=user.uid,stamp=serverTimestamp();
+   tx.update(targetRef,{status:'Cancelled Before Entry',parkingUnused:true,parkingUnusedReason:reason.trim(),parkingUnusedBy:by,parkingUnusedAt:stamp,parkingReviewRequired:!plan.complete&&!pendingUsage,...(pendingUsage?{parkingReviewReason:''}:{}),updatedAt:stamp});
    if(c&&c.amountSen!==0){if(!Number.isSafeInteger(c.amountSen)||c.amountSen<0)throw Error('Amaun caj tidak sah.');tx.set(changeRef,{beforeSen:c.amountSen,afterSen:0,reason:'Tidak menggunakan parkir: '+reason.trim(),by,at:stamp});tx.update(chargeRef,{amountSen:0,paymentStatus:'no_charge',lastChangeId:changeRef.id})}
    let recalculated=0;const unresolved=[];
    for(const correction of plan.complete?plan.corrections:[]){
@@ -52,7 +57,7 @@ export function createUnusedParkingStore({db,auth,sdk}){
     tx.update(lockRef,update);
    }
    if(plan.complete&&queue.exists()&&queue.data().status==='pending'&&plan.state){const s=plan.state;tx.update(queueRef,{status:'resolved',finalCategory:s.category,finalMainUsageDays:s.mainUsageDays,finalCycleStart:date(s.cycleStart),finalLastMainEnd:date(s.lastMainEnd),finalLastAnyEnd:date(s.lastAnyEnd),resolutionReason:'Kiraan semula selepas pembetulan tidak menggunakan parkir',resolvedBy:by,resolvedByEmail:user.email||'',resolvedAt:stamp});}
-   if(!plan.complete)tx.set(queueRef,{unitId:unit,status:'pending',reasons:['parking_usage_correction'],sourceResponseCount:rows.length,generatedAt:stamp});
+   if(!plan.complete&&!pendingUsage)tx.set(queueRef,{unitId:unit,status:'pending',reasons:['parking_usage_correction'],sourceResponseCount:rows.length,generatedAt:stamp});
    tx.set(auditRef,{ts:stamp,userId:by,rowId:id,unit,field:'parking_usage',old:'registered',new:'not_used',action:'mark_parking_unused',notes:reason.trim(),affectedRegistrationIds:plan.affected,counterRestored:plan.complete});
    return {restored:plan.complete,affected:plan.complete?unresolved.length:plan.affected.length,recalculated};
   });
