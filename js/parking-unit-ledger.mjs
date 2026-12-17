@@ -14,20 +14,20 @@ export function registrationVehicles(r){
  return [...new Set(raw)].map((plate,index)=>{const row=rows.find(x=>normalizePlate(x.plate)===plate);return {plate,index,start:row?.startDate||start,end:row?.endDate||end};});
 }
 const active=r=>r.category==='Pelawat'&&String(r.stayOver).toLowerCase()==='yes'&&!r.parkingUnused&&r.status!=='Cancelled Before Entry'&&!isParkingExempt(r);
-export function buildUnitParkingLedger(records,{unit,from,excludedId=null}={}){
+export function buildUnitParkingLedger(records,{unit,from,excludedId=null,initialState=null}={}){
  if(!unit||records.some(r=>r.hostUnit!==unit))throw Error('Sejarah bukan milik unit ini.');
  const seen=new Set();for(const r of records){if(!r.id||seen.has(r.id))throw Error('ID pendaftaran berulang.');seen.add(r.id);}
  const history=records.filter(r=>r.category==='Pelawat'&&String(r.stayOver).toLowerCase()==='yes').sort((a,b)=>malaysiaDate(a.eta).localeCompare(malaysiaDate(b.eta))||a.id.localeCompare(b.id));
- let anchor=0,previousEnd='';
- for(let i=0;i<history.length;i++){const r=history[i],start=malaysiaDate(r.eta),vehicles=registrationVehicles(r);const end=isParkingExempt(r)?'':vehicles.reduce((x,v)=>v.end>x?v.end:x,malaysiaDate(r.etd||r.eta));
+ let anchor=0,previousEnd=initialState?.lastAnyEnd||'';
+ for(let i=0;i<history.length;i++){const r=history[i],start=malaysiaDate(r.eta),vehicles=registrationVehicles(r);if(!active(r)||r.id===excludedId)continue;const end=vehicles.reduce((x,v)=>v.end>x?v.end:x,malaysiaDate(r.etd||r.eta));
   const explicitReset=r.parkingPriorState?.exists===true&&r.parkingPriorState.mainUsageDays===0&&(snapshotCategory(r)===1?[1,2,3].includes(r.parkingPriorState.category):snapshotCategory(r)===2&&[1,2].includes(r.parkingPriorState.category));
   if(i>0&&active(r)&&r.id!==excludedId&&(!from||start<=from)&&[1,2].includes(snapshotCategory(r))&&((Date.parse(start)-Date.parse(previousEnd))/86400000>=4||(explicitReset&&start>previousEnd)))anchor=i;
   if(i>0&&active(r)&&explicitReset&&start<=previousEnd)throw Error('Kitaran memerlukan semakan: reset bayaran bertindih');
   if(end>previousEnd)previousEnd=end;
  }
- const origin=history[anchor],selected=history.slice(anchor).filter(r=>active(r)&&r.id!==excludedId),first=origin,prior=origin?.parkingPriorState;let state=null;
- if(!anchor&&prior?.exists===true)state={unitId:unit,category:prior.category,mainUsageDays:prior.mainUsageDays,cycleStart:malaysiaDate(prior.cycleStart),lastMainEnd:malaysiaDate(prior.lastMainEnd),lastAnyEnd:malaysiaDate(prior.lastAnyEnd)};
- else if(!anchor&&first&&prior?.exists!==false&&first.parkingQuote?.mainStartDay>1)throw Error('Snapshot awal kitaran tidak lengkap.');
+ const origin=history[anchor],selected=history.slice(anchor).filter(r=>active(r)&&r.id!==excludedId),first=origin,prior=origin?.parkingPriorState;let state=anchor?null:initialState;
+ if(!state&&!anchor&&prior?.exists===true)state={unitId:unit,category:prior.category,mainUsageDays:prior.mainUsageDays,cycleStart:malaysiaDate(prior.cycleStart),lastMainEnd:malaysiaDate(prior.lastMainEnd),lastAnyEnd:malaysiaDate(prior.lastAnyEnd)};
+ else if(!state&&!anchor&&first&&prior?.exists!==false&&first.parkingQuote?.mainStartDay>1)throw Error('Snapshot awal kitaran tidak lengkap.');
  const dates=new Map(),plans=new Map();
  for(const r of selected){if(parkingVehicleClass(r)==='unknown')throw Error('Jenis kenderaan tidak lengkap: '+r.id);const cat=snapshotCategory(r);if(!cat)throw Error('Kategori asal tidak lengkap: '+r.id);const vehicles=registrationVehicles(r);if(!vehicles.length)throw Error('Nombor kenderaan tidak lengkap: '+r.id);
   plans.set(r.id,{record:r,lines:[],totalSen:0});

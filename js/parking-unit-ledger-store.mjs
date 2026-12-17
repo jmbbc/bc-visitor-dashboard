@@ -1,4 +1,4 @@
-import {buildUnitParkingLedger} from './parking-unit-ledger.mjs?v=20261215-date-review-1';
+import {buildUnitParkingLedger,registrationVehicles} from './parking-unit-ledger.mjs?v=20261217-cooldown-resolution';
 import {malaysiaDate} from './charge-explanation-model.mjs';
 const sameTime=(a,b)=>a&&b&&a.seconds===b.seconds&&a.nanoseconds===b.nanoseconds;
 export function createUnitParkingLedgerStore({db,auth,sdk}){
@@ -47,13 +47,13 @@ export function createUnitParkingLedgerStore({db,auth,sdk}){
    return {count:records.length};
   });
  },
- async reconcile({unit,unusedId=null,reason='',confirmId=null,queuedResponseId=null}){
+ async reconcile({unit,unusedId=null,reason='',confirmId=null,queuedResponseId=null,applyCooldownDecision=false}){
   const user=auth.currentUser;if(!user||(await user.getIdTokenResult()).claims.admin!==true)throw Error('Admin sahaja.');
   if(!unit||!/^[A-Za-z0-9-]{1,40}$/.test(unit))throw Error('Unit tidak sah.');
   if(unusedId&&(confirmId!==unusedId||reason.trim().length<3||reason.trim().length>400))throw Error('Isi remark 3–400 aksara dan taip ID pendaftaran tepat.');
   const history=await getDocs(query(collection(db,'responses'),where('hostUnit','==',unit),limit(101)));if(history.size>100)throw Error('Lebih 100 rekod; perlu semakan teknikal.');
   const queueRef=doc(db,'parkingLedgerQueue',unit),initialQueue=queuedResponseId?await getDoc(queueRef):null;
-  if(queuedResponseId&&initialQueue.exists()&&initialQueue.data().status!=='pending')return {skipped:true};
+  if(queuedResponseId&&initialQueue.exists()&&initialQueue.data().status!==(applyCooldownDecision?'review':'pending'))return {skipped:true};
   if(queuedResponseId&&(!initialQueue.exists()||initialQueue.data().responseId!==queuedResponseId))throw Error('Permintaan pengiraan berubah. Cuba semula.');
   if(unusedId){const receipts=await Promise.all([getDocs(query(collection(db,'parkingReceipts'),where('chargeId','==',unusedId),limit(1))),getDocs(query(collection(db,'parkingReceipts'),where('relatedChargeIds','array-contains',unusedId),limit(1)))]);if(receipts.some(x=>x.size))throw Error('Rekod mempunyai resit; perlu semakan bayaran berasingan.');}
   return runTransaction(db,async tx=>{
@@ -62,12 +62,51 @@ export function createUnitParkingLedgerStore({db,auth,sdk}){
    const [lock,review,queue]=await Promise.all([tx.get(lockRef),tx.get(reviewRef),tx.get(queueRef)]);
    if (auth.currentUser?.uid !== user.uid) throw Object.assign(new Error('Sesi admin berubah.'), {code:'parking-admin-session-changed'});if(!lock.exists())throw Error('Counter unit tiada.');
    if(!rows.some(r=>r.id===lock.data().responseId)&&!String(lock.data().responseId).startsWith('admin-review-'))throw Error('Sejarah unit berubah atau tidak lengkap.');
-   if(queuedResponseId&&queue.exists()&&queue.data().status!=='pending')return {skipped:true};
+   if(queuedResponseId&&queue.exists()&&queue.data().status!==(applyCooldownDecision?'review':'pending'))return {skipped:true};
    if(queuedResponseId&&(!queue.exists()||queue.data().responseId!==queuedResponseId||!sameTime(queue.data().requestedAt,initialQueue.data().requestedAt)))throw Error('Permintaan pengiraan berubah. Cuba semula.');
    const target=rows.find(r=>r.id===(unusedId||queuedResponseId));if(!target)throw Error('Pendaftaran tidak ditemui.');if(target.category!=='Pelawat'||String(target.stayOver).toLowerCase()!=='yes')throw Error('Pendaftaran bukan parkir pelawat bermalam.');
    if(unusedId&&(target.category!=='Pelawat'||String(target.stayOver).toLowerCase()!=='yes'||(!target.parkingUnused&&!['Pending','Pending Payment','Approved'].includes(target.status))))throw Error('Pendaftaran tidak layak ditanda tidak digunakan.');
    if(review.exists()&&review.data().status==='pending'&&!review.data().reasons?.every(r=>r==='parking_usage_correction'))throw Error('Selesaikan semakan kategori/kitaran sedia ada dahulu.');
-   const from=malaysiaDate(target.eta),ledger=buildUnitParkingLedger(rows,{unit,from,excludedId:unusedId});
+   const decision=review.data();
+   const hasConfirmedUsage=decision?.status==='resolved' && decision.reasons?.length===1 && decision.reasons[0]==='parking_usage_correction';
+   const checkpoint=hasConfirmedUsage?{
+    unitId:unit,category:decision.finalCategory,mainUsageDays:decision.finalMainUsageDays,
+    cycleStart:malaysiaDate(decision.finalCycleStart),lastMainEnd:malaysiaDate(decision.finalLastMainEnd),
+    lastAnyEnd:malaysiaDate(decision.finalLastAnyEnd)
+   }:null;
+   const validCheckpoint=checkpoint && [1,2,3].includes(checkpoint.category) &&
+    Number.isSafeInteger(checkpoint.mainUsageDays) && checkpoint.mainUsageDays>=0 &&
+    checkpoint.cycleStart && checkpoint.cycleStart<=checkpoint.lastMainEnd &&
+    checkpoint.lastMainEnd<=checkpoint.lastAnyEnd;
+   const from=malaysiaDate(target.eta);
+   if(applyCooldownDecision){
+    if(queue.data()?.message!=='Kitaran memerlukan semakan: reset bayaran bertindih' ||
+       !validCheckpoint || from<checkpoint.cycleStart || from>checkpoint.lastAnyEnd) throw Error('Keputusan cooldown tidak sepadan dengan giliran ini.');
+    const affected=rows.filter(row=>row.parkingReviewRequired===true &&
+     row.parkingReviewReason==='usage_correction_requires_charge_review' &&
+     malaysiaDate(row.eta)>=checkpoint.cycleStart && malaysiaDate(row.etd||row.eta)<=checkpoint.lastAnyEnd);
+    if(!affected.length)throw Error('Tiada rekod caj yang boleh disahkan dalam kitaran ini.');
+    const charges=await Promise.all(affected.map(row=>tx.get(doc(db,'parkingCharges',row.id))));
+    const checked=affected.map((row,index)=>{
+     const charge=charges[index].data();
+     if(!Number.isSafeInteger(charge?.amountSen)||charge.amountSen<0||
+        !Number.isSafeInteger(charge.paidSen)||charge.paidSen<charge.amountSen)throw Error('Baki caj masih ada untuk '+row.id+'.');
+     return {id:row.id,amountSen:charge.amountSen,paidSen:charge.paidSen};
+    });
+    if(auth.currentUser?.uid!==user.uid)throw Error('Sesi admin berubah.');
+    const at=serverTimestamp();
+    for(const row of checked)tx.update(doc(db,'responses',row.id),{parkingReviewRequired:false,parkingReviewReason:'',updatedAt:at});
+    tx.update(queueRef,{status:'done',processedAt:at,processedBy:user.uid,message:'Keputusan cooldown disahkan. Caj dan bayaran dikekalkan.'});
+    tx.set(doc(collection(db,'audit')),{ts:at,userId:user.uid,rowId:target.id,unit,field:'parking_charge',action:'apply_confirmed_cooldown',notes:decision.resolutionReason||'',registrations:checked});
+    return {recalculated:0,affected:0};
+   }
+   const useCheckpoint=validCheckpoint&&from>checkpoint.lastAnyEnd;
+   const ledgerRows=useCheckpoint?rows.filter(row=>{
+    const end=registrationVehicles(row).reduce((latest,vehicle)=>vehicle.end>latest?vehicle.end:latest,malaysiaDate(row.etd||row.eta));
+    return end>checkpoint.lastAnyEnd;
+   }):rows;
+   if(useCheckpoint&&ledgerRows.some(row=>row.category==='Pelawat'&&row.stayOver==='Yes'&&!row.parkingUnused&&row.status!=='Cancelled Before Entry'&&malaysiaDate(row.eta)<=checkpoint.lastAnyEnd))throw Error('Penggunaan melangkaui keputusan cooldown; semak sejarah unit.');
+   const ledger=buildUnitParkingLedger(ledgerRows,{unit,from,excludedId:unusedId,initialState:useCheckpoint?checkpoint:null});
    const candidates=ledger.plans.filter(p=>p.exempt?malaysiaDate(p.record.etd||p.record.eta)>=from:p.lines.some(l=>l.date>=from)),ids=[...new Set([...candidates.map(p=>p.record.id),...(unusedId?[unusedId]:[])])];
    const chargeSnaps=await Promise.all(ids.map(id=>tx.get(doc(db,'parkingCharges',id)))),charges=new Map(ids.map((id,i)=>[id,chargeSnaps[i].exists()?chargeSnaps[i].data():null]));
    const journals=new Map();await Promise.all(ids.map(async id=>{const c=charges.get(id);if(c?.lastChangeId){const s=await tx.get(doc(db,'parkingCharges',id,'changes',c.lastChangeId));journals.set(id,s.exists()?s.data():null);}}));

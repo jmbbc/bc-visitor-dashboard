@@ -1,7 +1,7 @@
 import * as sdk from 'https://www.gstatic.com/firebasejs/9.23.0/firebase-firestore.js';
 import {onAuthStateChanged} from 'https://www.gstatic.com/firebasejs/9.23.0/firebase-auth.js';
 import './firebase-init.js';
-import {createUnitParkingLedgerStore} from './parking-unit-ledger-store.mjs?v=20261216-paid-review-1';
+import {createUnitParkingLedgerStore} from './parking-unit-ledger-store.mjs?v=20261217-cooldown-resolution';
 if(new URLSearchParams(location.search).get('preview')!=='1'){
  let stop=null,stopReviews=null,generation=0;
  onAuthStateChanged(window.__AUTH,async user=>{
@@ -87,6 +87,28 @@ if(new URLSearchParams(location.search).get('preview')!=='1'){
      const note = document.createElement('small');
      note.textContent = guidance;
      action.append(note);
+     if (message === 'Kitaran memerlukan semakan: reset bayaran bertindih') {
+      const finish = document.createElement('button');
+      finish.type='button';
+      finish.className='btn-ghost';
+      finish.textContent='Guna keputusan cooldown';
+      finish.addEventListener('click',async()=>{
+       finish.disabled=true;
+       const result=document.createElement('p');
+       result.setAttribute('role','status');
+       retryResults.prepend(result);
+       try {
+        const outcome=await store.reconcile({unit:item.id,queuedResponseId:item.data().responseId,applyCooldownDecision:true});
+        if(outcome.skipped)throw Error('Giliran berubah. Muat semula senarai.');
+        result.textContent=item.id+' — Penyelarasan selesai. Caj dan bayaran dikekalkan.';
+        window.dispatchEvent(new CustomEvent('dashboard:parking-usage-corrected',{detail:{unit:item.id}}));
+       } catch(error) {
+        result.textContent=item.id+' — '+error.message;
+        finish.disabled=false;
+       }
+      });
+      action.append(finish);
+     }
      if (!invalidDate) continue;
     }
     if (/^\d+ rekod perlu semakan$/.test(message)) {
