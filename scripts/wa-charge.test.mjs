@@ -10,7 +10,8 @@ for(const amount of [0,1050,null,undefined,-1]){
  const payload={category:'Pelawat',vehicleNumbers:['ABC123','DEF456'],waConfirmedSen:amount,parkingQuote:{mainTotalSen:9999}};
  const message=new URL(build(payload).waWebUrl).searchParams.get('text');
  assert.match(message,/ABC123/);assert.match(message,/DEF456/);
- assert.equal(message.split('Jumlah caj parkir').length,amount===0||amount===1050?2:1);
+ assert.equal(message.split('Jumlah caj parkir').length,2);
+ if(amount!==0&&amount!==1050)assert.ok(message.includes('Jumlah caj parkir: Dalam semakan'));
  if(amount===1050)assert.ok(message.endsWith('RM 10.50'));
  if(amount===0)assert.ok(message.endsWith('RM 0.00'));
  assert.ok(!message.includes('99.99'));

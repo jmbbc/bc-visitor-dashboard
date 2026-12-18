@@ -2225,6 +2225,7 @@ function buildWhatsAppUrlForSecurity(payload){
   const blockSeparator = '\n------------------------------\n';
   const charge=chargeLine(payload.waConfirmedSen);
   if(charge)blocks.push(charge);
+  else if(payload.category==='Pelawat')blocks.push('Jumlah caj parkir: Dalam semakan');
   const text = encodeURIComponent(blocks.join(blockSeparator));
   // Web URL (works in browsers)
   const waWebUrl = `https://wa.me/${securityNumber}?text=${text}`;
@@ -3936,9 +3937,9 @@ document.addEventListener('DOMContentLoaded', () => {
               if(pendingWaPayload!==payload)return;
               payload.waConfirmedSen=sen;
               waBtn.disabled=false;
-              if(waHint)waHint.textContent=chargeLine(sen)||'Caj belum disahkan. Anda boleh hantar WhatsApp tanpa amaun.';
+              if(waHint)waHint.textContent=chargeLine(sen)||'Jumlah caj parkir: Dalam semakan. Anda boleh hantar WhatsApp.';
             };
-            try{stopCharge=watchCharge({sdk:{doc,onSnapshot},db:window.__FIRESTORE,key:payload.waChargeKey,id:resp.id,done:finish});}
+            try{stopCharge=watchCharge({sdk:{doc,onSnapshot},db:window.__FIRESTORE,key:payload.waChargeKey,id:resp.id,done:finish,tick:seconds=>{if(waHint&&pendingWaPayload===payload)waHint.textContent='Menyemak caj parkir… '+seconds+'s';}});}
             catch{finish(null);}
           }
         }
