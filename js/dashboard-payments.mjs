@@ -1,3 +1,4 @@
+import {readUnitDue} from './parking-carry.mjs';
 import {isParkingExempt} from './parking-vehicle-type.mjs?v=20261015-type-1';
 import * as sdk from 'https://www.gstatic.com/firebasejs/9.23.0/firebase-firestore.js';
 import {onAuthStateChanged} from 'https://www.gstatic.com/firebasejs/9.23.0/firebase-auth.js';
@@ -22,6 +23,10 @@ if (new URLSearchParams(location.search).get('preview') !== '1') {
     <p data-summary role="status" aria-live="polite">Pilih pendaftaran untuk menyemak caj dan bayaran.</p>
     <form data-create hidden><h4>Keputusan admin</h4><label>Kategori akhir <select name="category" required><option value="1">Kategori 1</option><option value="2">Kategori 2</option><option value="3">Kategori 3</option></select></label> <label>Caj rasmi (RM) <input name="amount" required inputmode="decimal"></label> <label>Sebab keputusan <input name="reason" required minlength="3" maxlength="500"></label> <button>Muktamadkan Caj</button></form>
     <div class="payment-totals" data-totals hidden></div>
+    <details data-carry hidden><summary>Semak baki parkir unit</summary>
+      <div data-carry-result role="status"></div>
+      <small>Hanya lawatan yang sudah masuk atau keluar. Rekod bayaran mengikut ID pendaftaran masing-masing.</small>
+    </details>
     <form data-record hidden><h4>Rekod pembayaran</h4><p class="payment-form-hint">Masukkan amaun sebenar yang diterima dan nombor resit pembayaran.</p><label>Nombor resit pembayaran <input name="reference" required placeholder="Contoh: BC20261007" autocomplete="off"></label> <label>Amaun diterima (RM) <input name="amount" required inputmode="decimal" placeholder="0.00"></label><div class="payment-form-actions"><button type="button" class="payment-cancel" data-cancel-payment>Batal</button><button type="submit">Simpan rekod bayaran</button></div></form>
     <form data-adjust hidden><label>Kategori akhir <select name="category" required><option value="1">Kategori 1</option><option value="2">Kategori 2</option><option value="3">Kategori 3</option></select></label> <label>Caj baharu (RM) <input name="amount" required inputmode="decimal"></label> <label>Sebab pelarasan <input name="reason" required maxlength="500"></label> <button>Laras caj</button></form><form data-unused hidden><h4>Tidak Menggunakan Parkir</h4><p>Admin telah mengesahkan seluruh permohonan tidak digunakan. Rekod dikekalkan untuk audit. Caj belum berbayar akan dibatalkan; counter dipulihkan jika sejarah lengkap. Caj permohonan selepasnya yang belum berbayar dikira semula jika sejarah lengkap. Rekod berbayar dan pelarasan manual memerlukan semakan. Plat sama dikira sekali; kenderaan utama/tambahan disusun semula.</p><label>ID pendaftaran <input data-unused-reference readonly aria-readonly="true"></label><label>Sebab / remark <textarea name="reason" required minlength="3" maxlength="400" rows="2"></textarea></label><label>Taip ID pendaftaran untuk sahkan <input name="confirmId" required autocomplete="off"></label><button type="submit">Sahkan Tidak Menggunakan Parkir</button></form>
     </section>
@@ -42,7 +47,27 @@ if (new URLSearchParams(location.search).get('preview') !== '1') {
   const rm = n => (n/100).toFixed(2);
   const statuses = {paid:'Bayaran diterima',partial:'Bayaran sebahagian',unconfirmed:'Menunggu bayaran',no_charge:'Tiada caj',overpaid:'Lebihan bayaran'};
   const tell = message => {find('[data-summary]').textContent = message;};
+  const carry=find('[data-carry]'),output=find('[data-carry-result]');
+  let version=0;
+  carry.addEventListener('toggle',async()=>{
+    if(!carry.open||!registration||carry.hidden)return;
+    const token=++version, user=window.__AUTH.currentUser;
+    output.textContent='Menyemak baki…';
+    try{
+      const result=await readUnitDue(window.__FIRESTORE,sdk,registration);
+      if(token!==version||user!==window.__AUTH.currentUser)return;
+      output.replaceChildren();
+      const line=text=>{const p=document.createElement('p');p.textContent=text;output.append(p);};
+      for(const item of result.items)line(item.id+' · RM '+rm(item.balance));
+      if(result.unknown.length)line('Jumlah belum disahkan. Semak rekod '+result.unknown.join(', '));
+      else{
+        line('Baki terdahulu RM '+rm(result.carried)+' · Baki pendaftaran ini RM '+rm(result.total-result.carried));
+        line('Jumlah perlu dibayar RM '+rm(result.total));
+      }
+    }catch{if(token===version)output.textContent='Baki unit tidak dapat disahkan. Sila semak semula.';}
+  });
   function clear() {
+    version++;carry.open=false;carry.hidden=true;output.replaceChildren();
     registration = ''; loaded = null; selected = null;
     ['create','record','adjust','split','void','cancel','unused'].forEach(key => find(`[data-${key}]`).hidden = true);
     find('[data-receipts]').replaceChildren();
@@ -86,6 +111,7 @@ if (new URLSearchParams(location.search).get('preview') !== '1') {
       label.textContent=title;amount.textContent=`RM ${rm(value)}`;tile.append(label,amount);totals.append(tile);
     }
     totals.hidden=false;
+    carry.hidden=response.category!=='Pelawat'||response.parkingUnused||response.status==='Cancelled Before Entry';
     tell(`${isParkingExempt(response)?'Jenis kenderaan dikecualikan; rekod lama untuk semakan admin sahaja. ':''}${statuses[result.status]} • Caj RM${rm(result.charge.amountSen)} • Diperuntukkan RM${rm(result.paidSen)} • Baki RM${rm(result.balanceSen)} • Lebihan RM${rm(result.overpaidSen)}${categoryNote}`);
     result.receipts.forEach(receipt => {
       const row = document.createElement('p');

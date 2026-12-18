@@ -1,5 +1,5 @@
 import {currentUnitArrears} from './unit-arrears-display.mjs?v=20261031-1';
-import {createClearedUnitStore,isClearedUnit,unitBalanceCategory} from './cleared-unit-store.mjs?v=20261215-category-reprice-1';
+import {createClearedUnitStore,isClearedUnit,unitBalanceCategory} from './cleared-unit-store.mjs?v=phase2';
 import {validateHomestayLots,quoteHomestayParking} from './homestay-model.mjs?v=20261031-all-1';
 import {isParkingExempt} from './parking-vehicle-type.mjs?v=20261015-type-1';
 import {registrationVehicles} from './parking-unit-ledger.mjs?v=20261031-hs-1';
@@ -1840,7 +1840,7 @@ async function saveUnitToFirestore(unitId, data){
   renderSummaryWithSearch(responseCache.rows || []);
   renderUnitsList();
   toast('Unit disimpan');
-  if ([1,2].includes(unitBalanceCategory(data))) await repriceUnitParking(unitId);
+  if ([1,2,3].includes(unitBalanceCategory(data))) await repriceUnitParking(unitId);
 }
 
 async function importUnitsFromArray(rows, reportError){
@@ -1863,8 +1863,8 @@ async function importUnitsFromArray(rows, reportError){
     const data = { category: (r.category || '').trim(), arrears: String(r.arrears || '').toLowerCase() === 'true', arrearsAmount: amount };
     const previousCategory = unitBalanceCategory(unitsCache[id]);
     const nextCategory = unitBalanceCategory(data);
-    if (nextCategory !== previousCategory && [1,2].includes(nextCategory)
-        && ([1,2].includes(previousCategory) || isClearedUnit(data))) repricingIds.add(id);
+    if (nextCategory !== previousCategory && [1,2,3].includes(nextCategory)
+        && ([1,2,3].includes(previousCategory) || isClearedUnit(data))) repricingIds.add(id);
     writeUnitAndPublicBalance(currentBatch, id, { ...data, lastUpdatedAt: serverTimestamp(), lastUpdatedBy: who.textContent || 'admin' });
     batchUnits.push(id);
     if (batchUnits.length >= BATCH_SIZE) {

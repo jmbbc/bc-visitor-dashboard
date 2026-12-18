@@ -1,4 +1,5 @@
-import {buildUnitParkingLedger} from './parking-unit-ledger.mjs?v=20261215-date-review-1';
+import {loadParkingHistory} from './parking-history-query.mjs?v=phase2';
+import {buildUnitParkingLedger,snapshotCategory} from './parking-unit-ledger.mjs?v=20261215-legacy-snapshot-1';
 import {arrearsCategory} from './parking-policy.mjs';
 import {malaysiaDate} from './charge-explanation-model.mjs';
 export const isClearedUnit = unit => unit?.arrears === false && unit.arrearsAmount === 0;
@@ -19,12 +20,12 @@ export function planClearedUnit(records, charges, unit, balance = clearedBalance
  const category = unitBalanceCategory(balance);
  const label = 'Kategori ' + category;
  const cleared = isClearedUnit(balance);
- if (![1,2].includes(category)) return {eligible:[],plans:[],ledger:null};
+ if (![1,2,3].includes(category)) return {eligible:[],plans:[],ledger:null};
  const eligible=records.filter(r=>{
   if (!canRepriceBeforeEntry(r,charges.get(r.id))) return false;
   if (cleared) return r.unitCategory!==label || r.unitArrears!==false || r.unitArrearsAmount!==0;
-  const original = r.unitCategory || ('Kategori ' + unitBalanceCategory({arrearsAmount:r.unitArrearsAmount}));
-  return ['Kategori 1','Kategori 2'].includes(original) && original!==label;
+  const original=snapshotCategory(r);
+  return original!==null && original!==category;
  });
  if(!eligible.length)return {eligible:[],plans:[],ledger:null};
  const ids=new Set(eligible.map(r=>r.id));
@@ -42,18 +43,22 @@ export function createClearedUnitStore({db,auth,sdk}) {
  const {doc,collection,query,where,limit,getDocs,runTransaction,serverTimestamp,Timestamp}=sdk;
  return {async reprice(unit){
   const user=auth.currentUser;if(!user||(await user.getIdTokenResult()).claims.admin!==true)throw Error('Admin sahaja.');
-  const history=await getDocs(query(collection(db,'responses'),where('hostUnit','==',unit),limit(101)));
-  if(history.size>100)throw Error('Sejarah melebihi 100 rekod; semakan teknikal diperlukan.');
+  const history=await loadParkingHistory({db,sdk,unit,includePendingDay:true});
   return runTransaction(db,async tx=>{
    const unitRef=doc(db,'units',unit),lockRef=doc(db,'overnightLocks','unit-'+unit);
-   const [unitSnap,lock,...snaps]=await Promise.all([tx.get(unitRef),tx.get(lockRef),...history.docs.map(s=>tx.get(s.ref))]);
+   const [unitSnap,lock,...snaps]=await Promise.all([tx.get(unitRef),tx.get(lockRef),...history.map(ref=>tx.get(ref))]);
    if (auth.currentUser?.uid !== user.uid) throw Error('Sesi admin berubah. Log masuk semula.');
-   if(!unitSnap.exists()||![1,2].includes(unitBalanceCategory(unitSnap.data())))return {count:0};
+   if(!unitSnap.exists()||![1,2,3].includes(unitBalanceCategory(unitSnap.data())))return {count:0};
    const rows=snaps.filter(s=>s.exists()).map(s=>({...s.data(),id:s.id}));
    // A concurrent new registration changes the unit lock; never replace an unseen counter.
-   if(lock.exists()&&!rows.some(r=>r.id===lock.data().responseId)&&!String(lock.data().responseId).startsWith('admin-review-'))throw Error('Sejarah unit berubah; cuba simpan semula.');
-   const cs=await Promise.all(rows.map(r=>tx.get(doc(db,'parkingCharges',r.id))));
-   const charges=new Map(rows.map((r,i)=>[r.id,cs[i].exists()?cs[i].data():null]));
+   if(lock.exists()&&!rows.some(r=>r.id===lock.data().responseId)&&!String(lock.data().responseId).startsWith('admin-review-')){
+    const refId=lock.data().responseId;
+    if(!refId||refId.includes('/'))throw Error('Rujukan unit tidak sah.');
+    const linked=(await tx.get(doc(db,'responses',refId))).data();
+    if(linked?.hostUnit!==unit||linked.category!=='Pelawat'||String(linked.stayOver).toLowerCase()==='yes')throw Error('Sejarah unit berubah; cuba simpan semula.');
+   }
+   const cs=await Promise.all(rows.map(r=>r.stayOver==='No'&&!canRepriceBeforeEntry(r,null)?null:tx.get(doc(db,'parkingCharges',r.id))));
+   const charges=new Map(rows.map((r,i)=>[r.id,cs[i]?.exists()?cs[i].data():null]));
    await Promise.all(rows.map(async r=>{
     const charge=charges.get(r.id);
     if (!charge?.lastChangeId || !canRepriceBeforeEntry(r,{...charge,lastChangeId:null})) return;

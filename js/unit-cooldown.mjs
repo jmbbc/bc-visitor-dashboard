@@ -47,14 +47,14 @@ export function quoteFromUnitState({unitId, category, state = null, start, end, 
     const nextFreeKey=nextFree.toISOString().slice(0,10);
     if(start<=state.lastAnyEnd) return {status:'requires_review',reason:'overlapping_or_out_of_order',totalSen:null};
     if(start<nextFreeKey){
-      categoryOneTransitionException=category===1&&[2,3].includes(state.category);
+      categoryOneTransitionException=(category===1&&state.category===2)||([1,2].includes(category)&&state.category===3);
       // New applications use Category 2 rates without resetting an active Category 1 cycle.
       const categoryOneToTwoContinuation=state.category===1&&category===2;
       if(state.category!==category&&!categoryOneTransitionException&&!categoryOneToTwoContinuation)return {status:'requires_review',reason:'category_transition',totalSen:null};
-      // Category 3 has no free entitlement. Moving from category 3 to 1
-      // starts a fresh category-1 entitlement immediately. Category 2 to 1
+      // Category 3 has no free entitlement. Moving from category 3 to 1 or 2
+      // starts a fresh entitlement immediately. Category 2 to 1
       // keeps the same counter, but benefits from category 1's three free days.
-      if(category===1&&state.category===3){priorDays=0;cycleStart=start;}
+      if([1,2].includes(category)&&state.category===3){priorDays=0;cycleStart=start;}
       else {priorDays=state.mainUsageDays;cycleStart=state.cycleStart;}
     }
   }

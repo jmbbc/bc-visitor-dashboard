@@ -8,7 +8,7 @@ import {parkingVehicleClass,isParkingExempt} from './parking-vehicle-type.mjs?v=
 import {
   serverTimestamp, Timestamp, doc, setDoc, deleteDoc, runTransaction, getDoc
 } from "https://www.gstatic.com/firebasejs/9.23.0/firebase-firestore.js";
-import {nextFreeParkingDate,quoteFromUnitState} from './unit-cooldown.mjs?v=20261015-1';
+import {nextFreeParkingDate,quoteFromUnitState} from './unit-cooldown.mjs?v=phase2';
 import {createRegistrationVerification,verificationExpiryDate,isVerificationCode} from './registration-verification.mjs?v=20260919-1';
 
 /* ---------- full units array (from your List.csv) ---------- */

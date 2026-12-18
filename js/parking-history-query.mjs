@@ -4,7 +4,7 @@ const MAX_OVERNIGHT=400;
 
 // Query the unit's visitor registrations in pages. Keep legacy Yes casing
 // compatible with the ledger, and retain cancelled/unused overnight rows.
-export async function loadParkingHistory({db, sdk, unit}){
+export async function loadParkingHistory({db, sdk, unit, includePendingDay=false}){
   const {collection,query,where,limit,startAfter,getDocs}=sdk;
   const refs=[];
   let cursor=null;
@@ -13,7 +13,8 @@ export async function loadParkingHistory({db, sdk, unit}){
     if(cursor)constraints.push(startAfter(cursor));
     const snapshot=await getDocs(query(collection(db,'responses'),...constraints));
     for(const row of snapshot.docs){
-      if(String(row.data().stayOver).toLowerCase()==='yes')refs.push(row.ref);
+      const data=row.data();
+      if(String(data.stayOver).toLowerCase()==='yes'||(includePendingDay&&['Pending','Pending Payment','Approved'].includes(data.status)))refs.push(row.ref);
     }
     if(refs.length>MAX_OVERNIGHT)throw Error('Terlalu banyak rekod parkir bermalam; semakan teknikal diperlukan.');
     if(snapshot.size<PAGE_SIZE)return refs;

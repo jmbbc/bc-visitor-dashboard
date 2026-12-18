@@ -92,7 +92,19 @@ export function createUnitParkingLedgerStore({db,auth,sdk}){
     Number.isSafeInteger(checkpoint.mainUsageDays) && checkpoint.mainUsageDays>=0 &&
     checkpoint.cycleStart && checkpoint.cycleStart<=checkpoint.lastMainEnd &&
     checkpoint.lastMainEnd<=checkpoint.lastAnyEnd;
+   // The unit queue is a wake-up signal. Each saved registration retains
+   // its own pending marker even when another submission replaces the signal.
+   const waiting=rows.filter(r=>r.category==='Pelawat' && String(r.stayOver).toLowerCase()==='yes'
+    && r.id!==unusedId && !r.parkingUnused && r.status!=='Cancelled Before Entry'
+    && r.parkingReviewRequired===true && r.parkingReviewReason==='automatic_ledger_pending');
+   if(unusedId && queue.data()?.status==='pending')throw Error('Tunggu penyelarasan unit selesai sebelum membetulkan penggunaan.');
+   if(applyCooldownDecision && waiting.length)throw Error('Pendaftaran masih menunggu penyelarasan. Cuba semula dahulu.');
    let from=malaysiaDate(target.eta);
+   for(const row of waiting){
+    const start=malaysiaDate(row.eta);
+    if(!start)throw Error('Tarikh masuk tidak sah: '+row.id);
+    if(start<from)from=start;
+   }
    if(unusedId&&decision?.status==='pending'&&decision.reasons?.length===1&&decision.reasons[0]==='parking_usage_correction'){
     for(const row of rows){
      if(row.parkingUnused||row.status==='Cancelled Before Entry'||row.parkingReviewRequired!==true||
@@ -130,6 +142,9 @@ export function createUnitParkingLedgerStore({db,auth,sdk}){
    if(useCheckpoint&&ledgerRows.some(row=>row.category==='Pelawat'&&row.stayOver==='Yes'&&!row.parkingUnused&&row.status!=='Cancelled Before Entry'&&malaysiaDate(row.eta)<=checkpoint.lastAnyEnd))throw Error('Penggunaan melangkaui keputusan cooldown; semak sejarah unit.');
    const ledger=buildUnitParkingLedger(ledgerRows,{unit,from,excludedId:unusedId,initialState:useCheckpoint?checkpoint:null});
    const candidates=ledger.plans.filter(p=>p.exempt?malaysiaDate(p.record.etd||p.record.eta)>=from:p.lines.some(l=>l.date>=from)),ids=[...new Set([...candidates.map(p=>p.record.id),...(unusedId?[unusedId]:[])])];
+   const covered=new Set(ids);
+   const missing=waiting.find(r=>!covered.has(r.id));
+   if(missing)throw Error('Pendaftaran belum dapat diselaraskan: '+missing.id);
    const chargeSnaps=await Promise.all(ids.map(id=>tx.get(doc(db,'parkingCharges',id)))),charges=new Map(ids.map((id,i)=>[id,chargeSnaps[i].exists()?chargeSnaps[i].data():null]));
    const journals=new Map();await Promise.all(ids.map(async id=>{const c=charges.get(id);if(c?.lastChangeId){const s=await tx.get(doc(db,'parkingCharges',id,'changes',c.lastChangeId));journals.set(id,s.exists()?s.data():null);}}));
    const by=user.uid,stamp=serverTimestamp(),date=s=>Timestamp.fromDate(new Date(s+'T00:00:00+08:00'));

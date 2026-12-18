@@ -550,6 +550,7 @@ service cloud.firestore {
           || !('mainUsageDays' in resource.data)
           || data.mainUsageDays >= resource.data.mainUsageDays
           || isVerifiedCategoryThreeToOneReset(data)
+          || isVerifiedCategoryThreeToTwoReset(data)
           || (('lastAnyEnd' in resource.data) && data.startDate >= resource.data.lastAnyEnd + duration.value(4, 'd')))
         && (data.category == 'Pelawat')
         && (data.stayOver in ['Yes', 'No'])
@@ -568,6 +569,17 @@ service cloud.firestore {
         && exists(unitPath)
         && get(unitPath).data.arrearsAmount is number
         && get(unitPath).data.arrearsAmount <= 1;
+    }
+
+    function isVerifiedCategoryThreeToTwoReset(data) {
+      let unitPath = /databases/$(database)/documents/units/$(data.unit);
+      return resource.data.parkingCategory == 3 && data.parkingCategory == 2
+        && data.stayOver == 'Yes' && data.startDate > resource.data.lastAnyEnd
+        && data.cycleStart == data.startDate && data.lastMainEnd == data.endDate
+        && data.mainUsageDays >= 1 && data.mainUsageDays <= 30
+        && data.endDate == data.startDate + duration.value(data.mainUsageDays - 1, 'd')
+        && exists(unitPath) && get(unitPath).data.arrearsAmount is number
+        && get(unitPath).data.arrearsAmount > 1 && get(unitPath).data.arrearsAmount <= 400;
     }
 
     function isValidParkingReview(data, unitId) {
