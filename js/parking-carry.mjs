@@ -27,6 +27,25 @@ export function unitDue(rows,charges,current){
  const c=charges.get(current.id);
  return {items,unknown,carried,total:unknown.length?null:carried+Math.max(0,c.amountSen-c.paidSen)};
 }
+// Include all attended overnight visits, independent of which registration is open.
+export function summarizeUnit(rows,charges,hostUnit){
+ const visits=previousVisits(rows,{hostUnit});
+ const summary={hostUnit,count:visits.length,charged:0,paid:0,outstanding:0,credit:0,unpaid:0,unknown:[]};
+ for(const row of visits){
+  const c=charges.get(row.id);
+  if(row.parkingReviewRequired||!c||c.registrationId!==row.id||!valid(c.amountSen)||!valid(c.paidSen)){
+   summary.unknown.push(row.id);
+   continue;
+  }
+  summary.charged+=c.amountSen;
+  summary.paid+=c.paidSen;
+  const due=c.amountSen-c.paidSen;
+  if(due>0)summary.unpaid++;
+  summary.outstanding+=Math.max(0,due);
+  summary.credit+=Math.max(0,-due);
+ }
+ return summary;
+}
 export async function readUnitDue(db,sdk,id){
  const {getDocFromServer:get,getDocsFromServer:list,doc,collection,query,where,limit}=sdk;
  const current={...(await get(doc(db,'responses',id))).data(),id};
@@ -38,11 +57,12 @@ export async function readUnitDue(db,sdk,id){
   if(snap.size>400)throw Error('Sejarah terlalu panjang. Semakan admin diperlukan.');
   for(const d of snap.docs)rows.push({...d.data(),id:d.id});
  }
- const visits=[...previousVisits(rows,current),current],charges=new Map();
+ const history=[...rows.filter(row=>row.id!==id),current];
+ const visits=[...previousVisits(history,{id,hostUnit:current.hostUnit}),current],charges=new Map();
  for(let i=0;i<visits.length;i+=15){
   await Promise.all(visits.slice(i,i+15).map(async r=>{
    charges.set(r.id,(await get(doc(db,'parkingCharges',r.id))).data());
   }));
  }
- return unitDue(rows,charges,current);
+ return {...unitDue(history,charges,current),ledger:summarizeUnit(history,charges,current.hostUnit),checkedAt:Date.now()};
 }

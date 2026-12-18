@@ -251,6 +251,24 @@ service cloud.firestore {
         && (ids.size() <= 7 || ids[7] == items[7].chargeId)
         && ((items.size() > 0 ? items[0].amountSen : 0) + (items.size() > 1 ? items[1].amountSen : 0) + (items.size() > 2 ? items[2].amountSen : 0) + (items.size() > 3 ? items[3].amountSen : 0) + (items.size() > 4 ? items[4].amountSen : 0) + (items.size() > 5 ? items[5].amountSen : 0) + (items.size() > 6 ? items[6].amountSen : 0) + (items.size() > 7 ? items[7].amountSen : 0)) <= amount;
     }
+    // Staff-only reporting cache. Never used to authorize payment or entry.
+    match /parkingUnitSummaries/{unitId} {
+      allow get: if paymentStaff();
+      allow list, delete: if false;
+      allow create, update: if isAdmin() && paymentStaff() && validSummary(request.resource.data);
+      function validSummary(s) {
+        return s.keys().hasOnly(['version','checkedAt','count','unpaid','unknownCount','charged','paid','credit','outstanding'])
+          && s.version == 1 && s.checkedAt == request.time
+          && s.count is int && s.count >= 0 && s.count <= 800
+          && s.unpaid is int && s.unpaid >= 0
+          && s.unknownCount is int && s.unknownCount >= 0 && s.unknownCount + s.unpaid <= s.count
+          && s.charged is int && s.charged >= 0 && s.paid is int && s.paid >= 0
+          && s.credit is int && s.credit >= 0 && s.credit <= s.paid
+          && s.outstanding is int && s.outstanding >= 0 && s.outstanding <= s.charged
+          && s.charged - s.paid == s.outstanding - s.credit;
+      }
+    }
+
     match /parkingCharges/{id} {
       allow read: if paymentStaff();
       allow create: if (paymentAdmin() || isVisitorFormCharge(id))

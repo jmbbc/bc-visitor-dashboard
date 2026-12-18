@@ -1,4 +1,4 @@
-import {readUnitDue} from './parking-carry.mjs';
+import {readSummary} from './unit-summary.mjs';
 import {isParkingExempt} from './parking-vehicle-type.mjs?v=20261015-type-1';
 import * as sdk from 'https://www.gstatic.com/firebasejs/9.23.0/firebase-firestore.js';
 import {onAuthStateChanged} from 'https://www.gstatic.com/firebasejs/9.23.0/firebase-auth.js';
@@ -24,6 +24,7 @@ if (new URLSearchParams(location.search).get('preview') !== '1') {
     <form data-create hidden><h4>Keputusan admin</h4><label>Kategori akhir <select name="category" required><option value="1">Kategori 1</option><option value="2">Kategori 2</option><option value="3">Kategori 3</option></select></label> <label>Caj rasmi (RM) <input name="amount" required inputmode="decimal"></label> <label>Sebab keputusan <input name="reason" required minlength="3" maxlength="500"></label> <button>Muktamadkan Caj</button></form>
     <div class="payment-totals" data-totals hidden></div>
     <details data-carry hidden><summary>Semak baki parkir unit</summary>
+      <button type="button" class="btn-ghost" data-refresh-ledger>Semak jumlah terkini</button>
       <div data-carry-result role="status"></div>
       <small>Hanya lawatan yang sudah masuk atau keluar. Rekod bayaran mengikut ID pendaftaran masing-masing.</small>
     </details>
@@ -48,16 +49,43 @@ if (new URLSearchParams(location.search).get('preview') !== '1') {
   const statuses = {paid:'Bayaran diterima',partial:'Bayaran sebahagian',unconfirmed:'Menunggu bayaran',no_charge:'Tiada caj',overpaid:'Lebihan bayaran'};
   const tell = message => {find('[data-summary]').textContent = message;};
   const carry=find('[data-carry]'),output=find('[data-carry-result]');
-  let version=0;
-  carry.addEventListener('toggle',async()=>{
+  let version=0, snapshot=null;
+  carry.addEventListener('toggle',()=>showLedger(false));
+  find('[data-refresh-ledger]').addEventListener('click',()=>showLedger(true));
+  async function showLedger(refresh){
     if(!carry.open||!registration||carry.hidden)return;
     const token=++version, user=window.__AUTH.currentUser;
     output.textContent='Menyemak baki…';
     try{
-      const result=await readUnitDue(window.__FIRESTORE,sdk,registration);
+      if(refresh || !snapshot || snapshot.user!==user || Date.now()-snapshot.result.checkedAt>=30000)snapshot=null;
+      const result=snapshot?.result ?? await readSummary(window.__FIRESTORE,sdk,registration,loaded.response.hostUnit,{refresh,admin:isAdmin});
       if(token!==version||user!==window.__AUTH.currentUser)return;
       output.replaceChildren();
       const line=text=>{const p=document.createElement('p');p.textContent=text;output.append(p);};
+      snapshot={user,result};
+      const l=result.ledger;
+      const heading=document.createElement('strong');
+      heading.textContent='Ringkasan lejar parkir · '+l.hostUnit;
+      output.append(heading);
+      line(l.count+' lawatan bermalam (check-in / check-out) · Disemak '+new Date(result.checkedAt).toLocaleTimeString('ms-MY',{timeZone:'Asia/Kuala_Lumpur'}));
+      const missing=l.unknownCount ?? l.unknown.length;
+      if(missing)line(missing+' rekod belum disahkan. Angka di bawah hanya merangkumi rekod yang disahkan.');
+      line('Caj RM '+rm(l.charged)+' · Bayaran RM '+rm(l.paid));
+      line('Baki setakat semakan RM '+rm(l.outstanding)+' · '+l.unpaid+' lawatan berbaki');
+      if(l.credit)line('Lebihan bayaran berasingan RM '+rm(l.credit));
+      if(result.cached){
+        line('Ringkasan tersimpan. Tekan “Semak jumlah terkini” sebelum mengutip bayaran atau untuk melihat butiran rekod.');
+        return;
+      }
+      if(result.saveFailed)line('Ringkasan gagal disimpan. Paparan ini menggunakan rekod langsung.');
+      if(l.unknown.length){
+        const detail=document.createElement('details'), label=document.createElement('summary');
+        label.textContent='Lihat ID yang perlu disemak';
+        detail.append(label,document.createTextNode(l.unknown.join(', ')));output.append(detail);
+      }
+      const sub=document.createElement('strong');
+      sub.textContent='Pendaftaran ini dan baki terdahulu';
+      output.append(sub);
       for(const item of result.items)line(item.id+' · RM '+rm(item.balance));
       if(result.unknown.length)line('Jumlah belum disahkan. Semak rekod '+result.unknown.join(', '));
       else{
@@ -65,9 +93,9 @@ if (new URLSearchParams(location.search).get('preview') !== '1') {
         line('Jumlah perlu dibayar RM '+rm(result.total));
       }
     }catch{if(token===version)output.textContent='Baki unit tidak dapat disahkan. Sila semak semula.';}
-  });
+  }
   function clear() {
-    version++;carry.open=false;carry.hidden=true;output.replaceChildren();
+    snapshot=null;version++;carry.open=false;carry.hidden=true;output.replaceChildren();
     registration = ''; loaded = null; selected = null;
     ['create','record','adjust','split','void','cancel','unused'].forEach(key => find(`[data-${key}]`).hidden = true);
     find('[data-receipts]').replaceChildren();
