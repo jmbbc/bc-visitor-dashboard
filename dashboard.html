@@ -733,6 +733,16 @@
 
         <!-- Main -->
         <section>
+          <section id="officeStatusAdmin" class="card" hidden aria-labelledby="officeStatusAdminTitle" style="margin-bottom:12px">
+            <h3 id="officeStatusAdminTitle">Status Pejabat Pengurusan</h3>
+            <p class="small muted">Status mengikut waktu pejabat dan cuti Selangor. Tetapan khas tamat pada tengah malam.</p>
+            <div style="display:flex;gap:8px;flex-wrap:wrap">
+              <button type="button" class="btn-ghost" data-office-state="auto">Automatik</button>
+              <button type="button" class="btn-ghost" data-office-state="open">Buka hari ini</button>
+              <button type="button" class="btn-ghost" data-office-state="closed">Tutup hari ini</button>
+            </div>
+            <p id="officeStatusAdminMessage" role="status" class="small muted"></p>
+          </section>
           <div class="top-info">
             <div class="top-info-main">
               <div class="small" style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
@@ -1271,5 +1281,6 @@
 <script type="module" src="js/dashboard-parking-ledger.mjs?v=20261217-category-retry"></script>
 <script type="module" src="js/dashboard-resident-contacts.mjs?v=20261028-1"></script>
 <script type="module" src="js/data-management-tabs.mjs?v=1"></script>
+<script type="module" src="js/office-status-admin.mjs?v=2"></script>
 </body>
 </html>

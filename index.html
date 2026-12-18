@@ -11,6 +11,7 @@
 <link rel="stylesheet" href="css/portal-visits.css?v=20261204-1">
 <link rel="stylesheet" href="css/ui-motion.css?v=20261104-1">
 <link rel="stylesheet" href="css/portal-typography.css?v=4">
+<link rel="stylesheet" href="css/office-status.css?v=2">
 </head>
 <body>
 <a class="skip" href="#pilihan">Terus ke menu</a>
@@ -37,6 +38,7 @@
 <ul id="homeNoticeList"></ul>
 </section>
 </div>
+
 <div class="home-options-panel">
 <h2 id="menu-title">Pilihan anda</h2>
 <a class="service primary" href="visitor.html">
@@ -78,6 +80,17 @@
 <img class="arrow" src="assets/home-chevron.svg" alt="">
 </a>
 </div>
+
+<section class="office-status" id="officeStatus" aria-labelledby="officeStatusTitle">
+  <span class="office-status-icon" aria-hidden="true">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21h18M5 21V4h14v17M9 8h2m3 0h2M9 12h2m3 0h2M10 21v-5h4v5"/></svg>
+  </span>
+  <div class="office-status-copy">
+    <h2 id="officeStatusTitle">Pejabat Pengurusan</h2>
+    <p id="officeStatusDetail">Memuat status pejabat…</p>
+  </div>
+  <span class="office-status-badge" id="officeStatusBadge" role="status" data-state="unknown">Semakan</span>
+</section>
 </nav>
 <section id="portalVisits" class="portal-visits" aria-labelledby="portalVisitsTitle">
 <h2 id="portalVisitsTitle">Jumlah Lawatan Portal</h2>
@@ -88,5 +101,6 @@
 </main>
 <script type="module" src="js/portal-visits.mjs?v=20261020-1"></script>
 <script type="module" src="js/home-notices.mjs?v=carousel-14"></script>
+<script type="module" src="js/office-status-home.mjs?v=2"></script>
 </body>
 </html>

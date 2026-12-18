@@ -1,0 +1,12 @@
+.office-status{display:flex;align-items:center;gap:10px;padding:12px 14px;margin:0 0 16px;border:1px solid #d4e1d6;border-radius:14px;background:#f8faf5;color:#234735}
+.office-status-icon{display:grid;place-items:center;flex:0 0 36px;width:36px;height:36px;border-radius:10px;background:#e2ece2;color:#315c40}
+.office-status-icon svg{width:22px;height:22px}
+.office-status-copy{flex:1;min-width:0}
+.office-status-copy h2{margin:0;font-size:15px;line-height:1.35;font-weight:650;letter-spacing:normal}
+.office-status-copy p{margin:2px 0 0;font-size:12px;line-height:1.4;color:#526457}
+.office-status-badge{display:inline-flex;align-items:center;gap:6px;flex:none;padding:5px 9px;border-radius:999px;background:#e5e7eb;color:#374151;font-size:12px;font-weight:650;line-height:1.4}
+.office-status-badge::before{content:"";width:8px;height:8px;border-radius:50%;background:currentColor}
+.office-status-badge[data-state="open"]{background:#dcfce7;color:#166534}
+.office-status-badge[data-state="closed"]{background:#fee2e2;color:#991b1b}
+.office-status-badge[data-state="break"]{background:#fef3c7;color:#92400e}
+@media(max-width:360px){.office-status{padding:10px;gap:7px}.office-status-icon{flex-basis:30px;width:30px;height:30px}}
