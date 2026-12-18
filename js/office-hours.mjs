@@ -34,7 +34,7 @@ export function officeHoursStatus(now=new Date(),override=null){
   const {year,date,day,minute}=malaysiaOfficeParts(now);
   const expiry=override?.expiresAt?.toDate?.() ?? (override?.expiresAt instanceof Date?override.expiresAt:null);
   if(expiry && expiry>now && ['open','closed'].includes(override.state))
-    return {state:override.state,detail:override.state==='open'?'Dibuka oleh admin':'Ditutup oleh admin'};
+    return {state:override.state,detail:override.state==='open'?'Dibuka oleh admin':'Ditutup oleh admin hingga '+formatOfficeExpiry(expiry)};
   if(!holidays[year])return {state:'unknown',detail:'Jadual cuti tahun ini belum dikemas kini'};
   const holiday=holidays[year][date];
   if(holiday)return {state:'closed',detail:'Cuti umum · '+holiday};
@@ -50,4 +50,17 @@ export function officeHoursStatus(now=new Date(),override=null){
 export function endOfMalaysiaDay(now=new Date()){
   const local=new Date(now.getTime()+8*3600000);
   return new Date(Date.UTC(local.getUTCFullYear(),local.getUTCMonth(),local.getUTCDate()+1)-8*3600000);
+}
+
+export function formatOfficeExpiry(date){
+  return new Intl.DateTimeFormat('ms-MY',{timeZone:'Asia/Kuala_Lumpur',day:'numeric',month:'short',year:'numeric',hour:'numeric',minute:'2-digit',hour12:true}).format(date);
+}
+export function malaysiaInputValue(date){
+  return new Date(date.getTime()+8*3600000).toISOString().slice(0,16);
+}
+export function parseMalaysiaClosure(value,now=new Date()){
+  if(!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(value))return null;
+  const date=new Date(value+':00+08:00');
+  if(!Number.isFinite(date.getTime())||malaysiaInputValue(date)!==value||date<=now||date-now>90*86400000)return null;
+  return date;
 }

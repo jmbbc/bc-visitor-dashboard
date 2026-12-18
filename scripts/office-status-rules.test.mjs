@@ -16,5 +16,9 @@ try{
   await assertFails(getDocs(collection(guest,'officeStatus')));
   await assertFails(setDoc(doc(admin,'officeStatus','main'),{...data(),state:'invalid'}));
   await assertSucceeds(setDoc(doc(admin,'officeStatus','main'),{...data(),state:'closed'}));
+  await assertSucceeds(setDoc(doc(admin,'officeStatus','main'),{...data(),state:'closed',expiresAt:Timestamp.fromMillis(Date.now()+3*86400000)}));
+  await assertFails(setDoc(doc(admin,'officeStatus','main'),{...data(),state:'open',expiresAt:Timestamp.fromMillis(Date.now()+3*86400000)}));
+  await assertFails(setDoc(doc(admin,'officeStatus','main'),{...data(),state:'closed',expiresAt:Timestamp.fromMillis(Date.now()+91*86400000)}));
+  await assertFails(setDoc(doc(admin,'officeStatus','main'),{...data(),state:'closed',expiresAt:Timestamp.fromMillis(Date.now()-1000)}));
   console.log('Office status rules passed');
 }finally{await env.cleanup();}

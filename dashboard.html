@@ -735,12 +735,18 @@
         <section>
           <section id="officeStatusAdmin" class="card" hidden aria-labelledby="officeStatusAdminTitle" style="margin-bottom:12px">
             <h3 id="officeStatusAdminTitle">Status Pejabat Pengurusan</h3>
-            <p class="small muted">Status mengikut waktu pejabat dan cuti Selangor. Tetapan khas tamat pada tengah malam.</p>
+            <p class="small muted">Status mengikut waktu pejabat dan cuti Selangor. Tetapan hari ini tamat pada tengah malam. Tutup sehingga akan kembali automatik selepas masa dipilih.</p>
             <div style="display:flex;gap:8px;flex-wrap:wrap">
               <button type="button" class="btn-ghost" data-office-state="auto">Automatik</button>
               <button type="button" class="btn-ghost" data-office-state="open">Buka hari ini</button>
               <button type="button" class="btn-ghost" data-office-state="closed">Tutup hari ini</button>
             </div>
+            <form id="officeClosureForm" style="display:flex;gap:8px;align-items:end;flex-wrap:wrap;margin-top:12px">
+              <label class="small" for="officeClosedUntil">Tutup sehingga (waktu Malaysia)<br>
+                <input id="officeClosedUntil" type="datetime-local" required>
+              </label>
+              <button type="submit" class="btn-ghost">Tutup sehingga</button>
+            </form>
             <p id="officeStatusAdminMessage" role="status" class="small muted"></p>
           </section>
           <div class="top-info">
