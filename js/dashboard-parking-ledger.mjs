@@ -74,6 +74,7 @@ if(new URLSearchParams(location.search).get('preview')!=='1'){
     const issue = row.insertCell();
     const action = row.insertCell();
     const message = item.data().message || '';
+    const legacyLimit = /^Lebih 100 rekod; perlu semakan teknikal\.?$/i.test(message);
     const invalidDate = /Invalid date range|Invalid date|Use YYYY-MM-DD|Julat tarikh parkir tidak sah/i.test(message);
     const guidance = message.includes('reset bayaran bertindih')
       ? 'Semak tarikh parkir yang bertindih dan rekod bayaran yang memulakan kitaran baharu.'
@@ -81,7 +82,7 @@ if(new URLSearchParams(location.search).get('preview')!=='1'){
         ? 'Semak tarikh masuk dan keluar pada pendaftaran. Tarikh keluar mesti pada atau selepas tarikh masuk.'
       : message.includes('Kategori asal tidak lengkap')
         ? 'Semak kategori atau baki tunggakan asal pada ID pendaftaran ini.'
-        : /Lebih 100 rekod/i.test(message) ? 'Sejarah unit melebihi had penyelarasan automatik.' : '';
+        : /Lebih 100 rekod/i.test(message) ? 'Had lama telah dikemas kini. Cuba penyelarasan semula untuk menyemak kitaran parkir.' : '';
     issue.textContent = message || 'Caj berbayar atau pelarasan manual memerlukan semakan.';
     if (guidance) {
      const note = document.createElement('small');
@@ -109,7 +110,7 @@ if(new URLSearchParams(location.search).get('preview')!=='1'){
       });
       action.append(finish);
      }
-     if (!invalidDate && !message.includes('Kategori asal tidak lengkap')) continue;
+     if (!legacyLimit && !invalidDate && !message.includes('Kategori asal tidak lengkap')) continue;
     }
     if (/^\d+ rekod perlu semakan$/.test(message)) {
      const note = document.createElement('small');
