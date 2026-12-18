@@ -1,3 +1,4 @@
+import {loadParkingHistory} from './parking-history-query.mjs';
 import {buildUnitParkingLedger,registrationVehicles} from './parking-unit-ledger.mjs?v=20261217-usage-review';
 import {malaysiaDate} from './charge-explanation-model.mjs';
 const sameTime=(a,b)=>a&&b&&a.seconds===b.seconds&&a.nanoseconds===b.nanoseconds;
@@ -51,17 +52,27 @@ export function createUnitParkingLedgerStore({db,auth,sdk}){
   const user=auth.currentUser;if(!user||(await user.getIdTokenResult()).claims.admin!==true)throw Error('Admin sahaja.');
   if(!unit||!/^[A-Za-z0-9-]{1,40}$/.test(unit))throw Error('Unit tidak sah.');
   if(unusedId&&(confirmId!==unusedId||reason.trim().length<3||reason.trim().length>400))throw Error('Isi remark 3–400 aksara dan taip ID pendaftaran tepat.');
-  const history=await getDocs(query(collection(db,'responses'),where('hostUnit','==',unit),limit(101)));if(history.size>100)throw Error('Lebih 100 rekod; perlu semakan teknikal.');
   const queueRef=doc(db,'parkingLedgerQueue',unit),initialQueue=queuedResponseId?await getDoc(queueRef):null;
   if(queuedResponseId&&initialQueue.exists()&&initialQueue.data().status!==(applyCooldownDecision?'review':'pending'))return {skipped:true};
   if(queuedResponseId&&(!initialQueue.exists()||initialQueue.data().responseId!==queuedResponseId))throw Error('Permintaan pengiraan berubah. Cuba semula.');
+  const initialLock=await getDoc(doc(db,'overnightLocks','unit-'+unit));
+  const history=await loadParkingHistory({db,sdk,unit});
   if(unusedId){const receipts=await Promise.all([getDocs(query(collection(db,'parkingReceipts'),where('chargeId','==',unusedId),limit(1))),getDocs(query(collection(db,'parkingReceipts'),where('relatedChargeIds','array-contains',unusedId),limit(1)))]);if(receipts.some(x=>x.size))throw Error('Rekod mempunyai resit; perlu semakan bayaran berasingan.');}
   return runTransaction(db,async tx=>{
-   const snapshots=await Promise.all(history.docs.map(d=>tx.get(d.ref))),rows=snapshots.filter(s=>s.exists()).map(s=>({...s.data(),id:s.id}));
+   const snapshots=await Promise.all(history.map(ref=>tx.get(ref))),rows=snapshots.filter(s=>s.exists()).map(s=>({...s.data(),id:s.id}));
    const lockRef=doc(db,'overnightLocks','unit-'+unit),reviewRef=doc(db,'parkingReviewQueue',unit);
    const [lock,review,queue]=await Promise.all([tx.get(lockRef),tx.get(reviewRef),tx.get(queueRef)]);
-   if (auth.currentUser?.uid !== user.uid) throw Object.assign(new Error('Sesi admin berubah.'), {code:'parking-admin-session-changed'});if(!lock.exists())throw Error('Counter unit tiada.');
-   if(!rows.some(r=>r.id===lock.data().responseId)&&!String(lock.data().responseId).startsWith('admin-review-'))throw Error('Sejarah unit berubah atau tidak lengkap.');
+   if (auth.currentUser?.uid !== user.uid) throw Object.assign(new Error('Sesi admin berubah.'), {code:'parking-admin-session-changed'});if(!lock.exists()||!initialLock.exists())throw Error('Counter unit tiada.');
+   if(lock.data().responseId!==initialLock.data().responseId || (lock.data().updatedAt||initialLock.data().updatedAt)&&!sameTime(lock.data().updatedAt,initialLock.data().updatedAt))throw Error('Sejarah unit berubah; cuba semula.');
+   let lockIsNonOvernight=false;
+   const lockId=String(lock.data().responseId||'');
+   if(!rows.some(r=>r.id===lockId)&&!lockId.startsWith('admin-review-')){
+    if(!/^[A-Za-z0-9_-]{1,150}$/.test(lockId))throw Error('Rujukan counter tidak sah.');
+    const linked=await tx.get(doc(db,'responses',lockId)),data=linked.data();
+    if(!linked.exists()||data.hostUnit!==unit||data.category!=='Pelawat'||String(data.stayOver).toLowerCase()==='yes')
+      throw Error('Sejarah unit berubah atau tidak lengkap.');
+    lockIsNonOvernight=true;
+   }
    if(queuedResponseId&&queue.exists()&&queue.data().status!==(applyCooldownDecision?'review':'pending'))return {skipped:true};
    if(queuedResponseId&&(!queue.exists()||queue.data().responseId!==queuedResponseId||!sameTime(queue.data().requestedAt,initialQueue.data().requestedAt)))throw Error('Permintaan pengiraan berubah. Cuba semula.');
    const target=rows.find(r=>r.id===(unusedId||queuedResponseId));if(!target)throw Error('Pendaftaran tidak ditemui.');if(target.category!=='Pelawat'||String(target.stayOver).toLowerCase()!=='yes')throw Error('Pendaftaran bukan parkir pelawat bermalam.');
@@ -147,7 +158,8 @@ export function createUnitParkingLedgerStore({db,auth,sdk}){
    for(const {id} of unresolved)tx.update(doc(db,'responses',id),{parkingReviewRequired:true,parkingReviewReason:'usage_correction_requires_charge_review',updatedAt:stamp});
    const state=ledger.state,update={parkingReviewRequired:false,parkingReviewedAt:stamp,parkingReviewedBy:by,updatedAt:stamp};
    if(state)Object.assign(update,{parkingCategory:state.category,mainUsageDays:state.mainUsageDays,cycleStart:date(state.cycleStart),lastMainEnd:date(state.lastMainEnd),lastAnyEnd:date(state.lastAnyEnd),parkingPolicyVersion:state.policyVersion});else update.mainUsageDays=0;
-   if(unusedId||!ledger.latest||ledger.latest.id!==lock.data().responseId){if(unusedId)update.parkingCorrectionResponseId=unusedId;if(ledger.latest)Object.assign(update,{startDate:ledger.latest.eta,endDate:ledger.latest.etd||ledger.latest.eta,responseId:ledger.latest.id,amendToken:ledger.latest.amendToken||'',stayOver:'Yes'});else Object.assign(update,{responseId:unusedId||target.id,stayOver:'No'});}
+   if(unusedId)update.parkingCorrectionResponseId=unusedId;
+   if(!lockIsNonOvernight&&(unusedId||!ledger.latest||ledger.latest.id!==lock.data().responseId)){if(ledger.latest)Object.assign(update,{startDate:ledger.latest.eta,endDate:ledger.latest.etd||ledger.latest.eta,responseId:ledger.latest.id,amendToken:ledger.latest.amendToken||'',stayOver:'Yes'});else Object.assign(update,{responseId:unusedId||target.id,stayOver:'No'});}
    tx.update(lockRef,update);
    if(review.exists()&&review.data().status==='pending'&&state)tx.update(reviewRef,{status:'resolved',finalCategory:state.category,finalMainUsageDays:state.mainUsageDays,finalCycleStart:date(state.cycleStart),finalLastMainEnd:date(state.lastMainEnd),finalLastAnyEnd:date(state.lastAnyEnd),resolutionReason:'Gabungan penggunaan harian selesai',resolvedBy:by,resolvedByEmail:user.email||'',resolvedAt:stamp});
    if(queue.exists())tx.update(queueRef,{status:unresolved.length?'review':'done',processedAt:stamp,processedBy:by,message:unresolved.length+' rekod perlu semakan'+(unresolved.length ? ': '+unresolved.map(({id,reason})=>id+' ('+reason+')').join('; ') : '')});
