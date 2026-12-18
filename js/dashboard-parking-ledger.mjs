@@ -1,7 +1,7 @@
 import * as sdk from 'https://www.gstatic.com/firebasejs/9.23.0/firebase-firestore.js';
 import {onAuthStateChanged} from 'https://www.gstatic.com/firebasejs/9.23.0/firebase-auth.js';
 import './firebase-init.js';
-import {createUnitParkingLedgerStore} from './parking-unit-ledger-store.mjs?v=20261218-unit-queue';
+import {createUnitParkingLedgerStore} from './parking-unit-ledger-store.mjs?v=phase5';
 if(new URLSearchParams(location.search).get('preview')!=='1'){
  let stop=null,stopReviews=null,generation=0;
  onAuthStateChanged(window.__AUTH,async user=>{
@@ -190,7 +190,11 @@ if(new URLSearchParams(location.search).get('preview')!=='1'){
   },error=>{list.textContent='Status penyelarasan tidak dapat dimuat: '+error.message;});
   async function process(unit,job){
    if(inFlight.has(unit)||token!==generation)return;inFlight.add(unit);
-   try{const result=await store.reconcile({unit,queuedResponseId:job.responseId});if(!result.skipped)window.dispatchEvent(new CustomEvent('dashboard:parking-usage-corrected',{detail:{unit}}));}
+   try{const result=await store.reconcile({unit,queuedResponseId:job.responseId});for(const {key,registrationId,amountSen} of result.messages||[]){
+     sdk.setDoc(sdk.doc(window.__FIRESTORE,'parkingMessageCharges',key),{registrationId,amountSen,at:sdk.serverTimestamp()})
+       .catch(()=>console.warn('Caj WhatsApp tidak dapat dikongsi.'));
+   }
+   if(!result.skipped)window.dispatchEvent(new CustomEvent('dashboard:parking-usage-corrected',{detail:{unit}}));}
    catch(error){
     console.warn('Penyelarasan caj unit memerlukan semakan:',unit,error.message);if(token!==generation || error.code==='parking-admin-session-changed' || window.__AUTH.currentUser?.uid!==user.uid)return;
     await sdk.runTransaction(window.__FIRESTORE,async tx=>{const ref=sdk.doc(window.__FIRESTORE,'parkingLedgerQueue',unit),current=await tx.get(ref);if(token!==generation || window.__AUTH.currentUser?.uid!==user.uid)return;if(current.exists()&&current.data().status==='pending'&&current.data().responseId===job.responseId&&current.data().requestedAt?.isEqual(job.requestedAt))tx.update(ref,{status:'review',message:error.message,processedAt:sdk.serverTimestamp(),processedBy:user.uid});}).catch(()=>{});

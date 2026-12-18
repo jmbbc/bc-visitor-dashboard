@@ -13,10 +13,26 @@ const clientTransaction=(database,action)=>sdk.runTransaction(database,tx=>actio
 const context={parkingVehicleClass,isParkingExempt,collectVehicleSetFromPayloadLike:r=>r.vehicleNumbers||[],collectVehicleDetailsFromPayloadLike:r=>r.vehicleRowsDetailed||[],window:{__FIRESTORE:publicDb},Date,console,CLIENT_DEDUPE_WINDOW_MIN:0,clientIsoDateOnlyKey:malaysiaDate,_shortId:()=>String(++serial),doc:sdk.doc,_toDateOnly:x=>x,dateFromInputDateOnly:x=>new Date(x+'T00:00:00+08:00'),dedupeTransactionUnavailable:false,serverTimestamp:sdk.serverTimestamp,Timestamp:sdk.Timestamp,computeArrearsCategory:()=>2,parkingStateFromLock:state,parkingPriorStateFromLock:prior,quoteFromUnitState,runTransaction:clientTransaction,createRegistrationVerification,verificationExpiryDate,isVerificationCode};
 vm.createContext(context);vm.runInContext(body,context);
 const stamp=x=>sdk.Timestamp.fromDate(new Date(x+'T00:00:00+08:00'));
-async function submit(start,end,plate){return context.createResponseWithDedupe({vehicleType:'Kereta / 4x4',hostUnit:'TEST',hostName:'Owner',category:'Pelawat',visitorName:'Visitor',visitorPhone:'0123456789',hostPhone:'0123456789',vehicleNo:plate,vehicleNumbers:[plate],stayOver:'Yes',eta:stamp(start),etd:stamp(end),status:'Pending',unitCategory:'Kategori 2',unitArrearsAmount:100,amendToken:'test'});}
+async function submit(start,end,plate,extra={}){return context.createResponseWithDedupe({...extra,vehicleType:'Kereta / 4x4',hostUnit:'TEST',hostName:'Owner',category:'Pelawat',visitorName:'Visitor',visitorPhone:'0123456789',hostPhone:'0123456789',vehicleNo:plate,vehicleNumbers:[plate],stayOver:'Yes',eta:stamp(start),etd:stamp(end),status:'Pending',unitCategory:'Kategori 2',unitArrearsAmount:100,amendToken:'test'});}
 const ledger=createUnitParkingLedgerStore({db,auth,sdk}),unused=createUnusedParkingStore({db,auth,sdk});
 try{
  await env.clearFirestore();
+ for(const [end,expected] of [['2026-10-01',0],['2026-10-03',1000]]){
+  const key='a'.repeat(32),ref=sdk.doc(publicDb,'parkingMessageCharges',key);
+  assert.equal((await sdk.getDoc(ref)).exists(),false);
+  const reg=await submit('2026-10-01',end,'TEST123',{waChargeKey:key});
+  const result=await ledger.reconcile({unit:'TEST',queuedResponseId:reg.id});
+  assert.deepEqual(result.messages,[{key,registrationId:reg.id,amountSen:expected}]);
+  const data={registrationId:reg.id,amountSen:expected,at:sdk.serverTimestamp()};
+  await assertFails(sdk.setDoc(ref,data));
+  const adminRef=sdk.doc(db,'parkingMessageCharges',key);
+  await assertFails(sdk.setDoc(adminRef,{...data,amountSen:999}));
+  await sdk.setDoc(adminRef,data);
+  assert.equal((await sdk.getDoc(ref)).data().amountSen,expected);
+  await assertFails(sdk.getDocs(sdk.collection(publicDb,'parkingMessageCharges')));
+  await env.clearFirestore();
+  console.log('PASS WhatsApp',expected);
+ }
  const early=await submit('2026-10-01','2026-10-01','ABC123');
  const second=await submit('2026-10-08','2026-10-08','DEF456');
  // A third request commits after the first history query but before the transaction.

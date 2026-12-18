@@ -151,7 +151,7 @@ export function createUnitParkingLedgerStore({db,auth,sdk}){
    const protectedCharge=c=>c&&(!Number.isSafeInteger(c.paidSen)||c.paidSen!==0||c.lastReceiptId||['paid','partial','overpaid'].includes(c.paymentStatus));
    const saveCharge=(id,old,amount,notes)=>{const ref=doc(db,'parkingCharges',id);if(old&&(old.amountSen!==amount||old.lastChangeId)){const change=doc(collection(ref,'changes'));tx.set(change,{beforeSen:old.amountSen,afterSen:amount,reason:notes,by,at:stamp});tx.update(ref,{amountSen:amount,paymentStatus:amount===0?'no_charge':'unconfirmed',lastChangeId:change.id});}else if(!old)tx.set(ref,{registrationId:id,amountSen:amount,paidSen:0,paymentStatus:amount===0?'no_charge':'unconfirmed',createdBy:by,createdAt:stamp});};
    if(unusedId){const c=charges.get(unusedId);if(protectedCharge(c))throw Error('Bayaran sudah direkod; pembetulan perlu semakan.');saveCharge(unusedId,c,0,'Tidak menggunakan parkir: '+reason.trim());tx.update(doc(db,'responses',unusedId),{status:'Cancelled Before Entry',parkingUnused:true,parkingUnusedReason:reason.trim(),parkingUnusedBy:by,parkingUnusedAt:stamp,parkingReviewRequired:false,parkingReviewReason:'',updatedAt:stamp});}
-   let recalculated=0;const unresolved=[];
+   let recalculated=0;const unresolved=[],messages=[];
    for(const p of candidates){const r=p.record,c=charges.get(r.id),j=journals.get(r.id);
     const changed=c&&(c.amountSen!==p.totalSen||JSON.stringify(r.parkingDailyBreakdown||[])!==JSON.stringify(p.lines));
     const automatic=j&&/^(Kiraan semula selepas tidak menggunakan parkir [A-Za-z0-9_-]+|Gabungan penggunaan parkir [A-Za-z0-9_-]+|Tunggakan selesai sebelum check-in|Kategori tunggakan berubah sebelum check-in)$/.test(j.reason||'')&&j.afterSen===c.amountSen&&c.amountSen===r.parkingQuote?.mainTotalSen&&sameTime(j.at,r.parkingQuote.calculatedAt);
@@ -169,6 +169,7 @@ export function createUnitParkingLedgerStore({db,auth,sdk}){
     }
     const notes=unusedId?'Kiraan semula selepas tidak menggunakan parkir '+unusedId:'Gabungan penggunaan parkir '+target.id;
     saveCharge(r.id,c,p.totalSen,notes);
+    if(r.waChargeKey && Date.now()-r.createdAt?.toMillis?.()<60000)messages.push({key:r.waChargeKey,registrationId:r.id,amountSen:p.totalSen});
     const prior=p.priorState,priorSnapshot=prior?{exists:true,category:prior.category,mainUsageDays:prior.mainUsageDays,cycleStart:date(prior.cycleStart),lastMainEnd:date(prior.lastMainEnd),lastAnyEnd:date(prior.lastAnyEnd),policyVersion:prior.policyVersion||p.quote.policyVersion}:{exists:false};
     tx.update(doc(db,'responses',r.id),{...(['Pending','Pending Payment',''].includes(r.status||'')?{status:p.totalSen?'Pending Payment':'Pending'}:{}),parkingQuote:{...p.quote,calculatedAt:stamp},parkingDailyBreakdown:p.lines,parkingLedgerVersion:ledger.version,parkingUsageEnd:date(p.lines.map(l=>l.date).sort().at(-1)||malaysiaDate(r.etd||r.eta)),parkingPriorState:priorSnapshot,parkingReviewRequired:false,parkingReviewReason:p.exempt?'vehicle_type_exempt':'',updatedAt:stamp});
     tx.set(doc(collection(db,'audit')),{ts:stamp,userId:by,rowId:r.id,unit,field:'parking_charge',old:{quote:r.parkingQuote||null,daily:r.parkingDailyBreakdown||null,officialAmountSen:c?.amountSen??null},new:{quote:p.quote,daily:p.lines,amountSen:p.totalSen},action:'recalculate_unit_vehicle_days',notes});recalculated++;
@@ -182,7 +183,7 @@ export function createUnitParkingLedgerStore({db,auth,sdk}){
    if(review.exists()&&review.data().status==='pending'&&state)tx.update(reviewRef,{status:'resolved',finalCategory:state.category,finalMainUsageDays:state.mainUsageDays,finalCycleStart:date(state.cycleStart),finalLastMainEnd:date(state.lastMainEnd),finalLastAnyEnd:date(state.lastAnyEnd),resolutionReason:'Gabungan penggunaan harian selesai',resolvedBy:by,resolvedByEmail:user.email||'',resolvedAt:stamp});
    if(queue.exists())tx.update(queueRef,{status:unresolved.length?'review':'done',processedAt:stamp,processedBy:by,message:unresolved.length+' rekod perlu semakan'+(unresolved.length ? ': '+unresolved.map(({id,reason})=>id+' ('+reason+')').join('; ') : '')});
    tx.set(doc(collection(db,'audit')),{ts:stamp,userId:by,rowId:target.id,unit,field:'parking_usage',old:'registered',new:unusedId?'not_used':'merged',action:unusedId?'mark_parking_unused':'merge_unit_vehicle_days',notes:reason,affectedRegistrationIds:candidates.map(p=>p.record.id),counterRestored:true});
-   return {restored:true,affected:unresolved.length,recalculated};
+   return {restored:true,affected:unresolved.length,recalculated,messages};
   });
  }};
 }

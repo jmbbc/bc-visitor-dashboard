@@ -1,3 +1,4 @@
+import {chargeLine,watchCharge} from './wa-charge.mjs';
 import {categoryReceiptQuote} from './category-receipt-quote.mjs?v=20261031-1';
 import {renderParkingReceipt} from './parking-receipt.mjs?v=20261031-all-1';
 import {validateHomestayLots,homestayWhatsApp,quoteHomestayParking,renderHomestaySummary} from './homestay-model.mjs?v=20261031-all-1';
@@ -6,7 +7,7 @@ let homestayForm=null;
 import {parkingVehicleClass,isParkingExempt} from './parking-vehicle-type.mjs?v=20261015-type-1';
 // js/visitor.js - lengkap: grouped autocomplete + normalization + agreement checkbox
 import {
-  serverTimestamp, Timestamp, doc, setDoc, deleteDoc, runTransaction, getDoc
+  serverTimestamp, Timestamp, doc, onSnapshot, setDoc, deleteDoc, runTransaction, getDoc
 } from "https://www.gstatic.com/firebasejs/9.23.0/firebase-firestore.js";
 import {nextFreeParkingDate,quoteFromUnitState} from './unit-cooldown.mjs?v=phase2';
 import {createRegistrationVerification,verificationExpiryDate,isVerificationCode} from './registration-verification.mjs?v=20260919-1';
@@ -2222,6 +2223,8 @@ function buildWhatsAppUrlForSecurity(payload){
     ].join('\n'));
   });
   const blockSeparator = '\n------------------------------\n';
+  const charge=chargeLine(payload.waConfirmedSen);
+  if(charge)blocks.push(charge);
   const text = encodeURIComponent(blocks.join(blockSeparator));
   // Web URL (works in browsers)
   const waWebUrl = `https://wa.me/${securityNumber}?text=${text}`;
@@ -2366,7 +2369,9 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   }
 
+  let stopCharge;
   function resetWhatsAppAction(){
+    stopCharge?.();
     pendingWaPayload = null;
     if (submitActionBlock) submitActionBlock.hidden = false;
     if (waActionBlock) waActionBlock.hidden = true;
@@ -3902,6 +3907,9 @@ document.addEventListener('DOMContentLoaded', () => {
           payload.__amendResponseId = lastSubmissionSnapshot.responseId;
           if (isVerificationCode(manageVerificationCode)) payload.verificationCode = manageVerificationCode;
         }
+        if(category==='Pelawat' && payload.stayOver==='Yes' && !isParkingExempt(payload) && !payload.__amendResponseId){
+          payload.waChargeKey=Array.from(crypto.getRandomValues(new Uint8Array(16)),n=>n.toString(16).padStart(2,'0')).join('');
+        }
         const resp = await createResponseWithDedupe(payload);
         if (resp && resp.fallback) {
           // fallback succeeded without Firestore transaction dedupe enforcement
@@ -3919,6 +3927,21 @@ document.addEventListener('DOMContentLoaded', () => {
         saveLastSubmission(lastSubmissionSnapshot);
         payload.verificationCode = lastSubmissionSnapshot.verificationCode;
         enableWhatsAppAction(payload, true);
+        if(!resp.fallback&&!resp.amended&&category==='Pelawat'){
+          if(isParkingExempt(payload))payload.waConfirmedSen=0;
+          else if(payload.waChargeKey){
+            if(waHint)waHint.textContent='Menyemak caj parkir…';
+            waBtn.disabled=true;
+            const finish=sen=>{
+              if(pendingWaPayload!==payload)return;
+              payload.waConfirmedSen=sen;
+              waBtn.disabled=false;
+              if(waHint)waHint.textContent=chargeLine(sen)||'Caj belum disahkan. Anda boleh hantar WhatsApp tanpa amaun.';
+            };
+            try{stopCharge=watchCharge({sdk:{doc,onSnapshot},db:window.__FIRESTORE,key:payload.waChargeKey,id:resp.id,done:finish});}
+            catch{finish(null);}
+          }
+        }
         const repeatPreset = (repeatModeEl && repeatModeEl.checked) ? captureRepeatPreset() : null;
         form.reset();
         updateCategoryPolicyNote('', '');
