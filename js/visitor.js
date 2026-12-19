@@ -3929,7 +3929,7 @@ document.addEventListener('DOMContentLoaded', () => {
         payload.verificationCode = lastSubmissionSnapshot.verificationCode;
         enableWhatsAppAction(payload, true);
         if(!resp.fallback&&!resp.amended&&category==='Pelawat'){
-          if(isParkingExempt(payload))payload.waConfirmedSen=0;
+          if(isParkingExempt(payload) || payload.stayOver === 'No')payload.waConfirmedSen=0;
           else if(payload.waChargeKey){
             if(waHint)waHint.textContent='Menyemak caj parkir…';
             waBtn.disabled=true;
