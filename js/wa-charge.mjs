@@ -1,5 +1,5 @@
 export function chargeLine(sen){
- return Number.isSafeInteger(sen)&&sen>=0?'Jumlah caj parkir: RM '+(sen/100).toFixed(2):'';
+ return Number.isSafeInteger(sen)&&sen>=0?'Caj parkir semasa: RM '+(sen/100).toFixed(2):'';
 }
 export function watchCharge({sdk,db,key,id,done,tick=()=>{}}){
  let stopped=false,off;
