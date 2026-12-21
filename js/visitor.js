@@ -1,4 +1,4 @@
-import {chargeLine,watchCharge} from './wa-charge.mjs';
+import {chargeLine,currentVisitQuote} from './wa-charge.mjs?v=current-visit-1';
 import {categoryReceiptQuote} from './category-receipt-quote.mjs?v=20261031-1';
 import {renderParkingReceipt} from './parking-receipt.mjs?v=20261031-all-1';
 import {validateHomestayLots,homestayWhatsApp,quoteHomestayParking,renderHomestaySummary} from './homestay-model.mjs?v=20261031-all-1';
@@ -693,14 +693,15 @@ function renderChargesSummary({ unit, unitSnapshot, unitParkingState = null, eta
     const lastAny=additionalVehicleEntries.reduce((latest,item)=>{
       const end=item.endDate||item.startDate; return end&&end>latest?end:latest;
     },etdDate);
-    const quote=quoteFromUnitState({unitId:unit,category:arrearsCat,state:unitParkingState,start:dateKeyForPolicy(etaDate),end:dateKeyForPolicy(etdDate),lastAnyEnd:dateKeyForPolicy(lastAny)});
-    if(quote.status!=='quoted' && !(arrearsCat===3 && Number.isFinite(quote.totalSen))){
+    const decision=quoteFromUnitState({unitId:unit,category:arrearsCat,state:unitParkingState,start:dateKeyForPolicy(etaDate),end:dateKeyForPolicy(etdDate),lastAnyEnd:dateKeyForPolicy(lastAny)});
+    const quote=currentVisitQuote({unitId:unit,category:arrearsCat,decision,start:dateKeyForPolicy(etaDate),end:dateKeyForPolicy(etdDate)});
+    if(!Number.isFinite(quote.totalSen)){
       summary.innerHTML=renderParkingReceipt({unit,category:arrearsCat,arrearsText:arrearsAmountDisplay,total:null,vehicleRows:[],reviewHtml:'<div class="pay-alert">Sejarah unit memerlukan semakan admin. Permohonan boleh dihantar, tetapi kelayakan percuma dan caj tidak dianggap muktamad.</div>',updateHtml:renderPaymentUpdateNotice(lastUpdatedAt)});
       return;
     }
     const total=(quote.totalSen/100)+extraVehicleAmount;
     const reviewNotice=quote.status==='requires_review'
-      ? '<div class="pay-alert">Tarikh ini bertindih atau tidak mengikut urutan rekod unit. Anggaran caj tetap RM15 sehari, tetapi pendaftaran memerlukan semakan admin.</div>'
+      ? '<div class="pay-alert">Anggaran caj semasa berdasarkan kategori unit. Kelayakan dan pertindihan penggunaan akan disemak oleh admin.</div>'
       : '';
     summary.innerHTML=renderParkingReceipt({unit,category:arrearsCat,arrearsText:arrearsAmountDisplay,mainPlate:document.getElementById('vehicleNo')?.value||'',quote,extras:extraVehicleBreakdown,total,eligibilityHtml:renderFreeParkingEligibility(quote),paymentHtml:renderPaymentCollectionInfo(total),updateHtml:renderPaymentUpdateNotice(lastUpdatedAt),reviewHtml:reviewNotice});
     return;
@@ -1088,10 +1089,12 @@ async function createResponseWithDedupe(payload){
   try {
     let amended = false;
     let finalResponseId = responseId;
+    let currentCharge = null;
     await runTransaction(window.__FIRESTORE, async (tx) => {
       let targetRespId = responseId;
       let targetRespRef = respRef;
       let parkingDecision = null;
+      currentCharge = null;
       // Retain the snapshot for the response's cancellation/restore record.
       let lockData = null;
       let nextLock = null;
@@ -1236,6 +1239,19 @@ async function createResponseWithDedupe(payload){
       }
 
       if (!amended && enforcePelawatLock && stayOver === 'Yes' && !parkingExempt) {
+        const cat = computeArrearsCategory(payload.unitArrearsAmount);
+        if (cat) {
+          currentCharge = currentVisitQuote({
+            unitId: hostUnitId, category: cat, decision: parkingDecision,
+            start: clientIsoDateOnlyKey(etaStart), end: clientIsoDateOnlyKey(etaEnd),
+            mainPlate: payload.vehicleNo, vehicles: payload.vehicleRowsDetailed || []
+          });
+          docPayload.parkingQuote = {
+            policyVersion: currentCharge.policyVersion, mainTotalSen: currentCharge.totalSen,
+            mainStartDay: currentCharge.lines[0].day, mainEndDay: currentCharge.lines.at(-1).day,
+            calculatedAt: serverTimestamp()
+          };
+        }
         docPayload.parkingUsageEnd = Timestamp.fromDate((payload.vehicleRowsDetailed||[]).reduce((latest,row)=>{const end=row.endDate?dateFromInputDateOnly(row.endDate):null;return end&&end>latest?end:latest;},etaEnd));
         docPayload.parkingReviewRequired = true;
         docPayload.parkingReviewReason = 'automatic_ledger_pending';
@@ -1291,7 +1307,7 @@ async function createResponseWithDedupe(payload){
         if(enforcePelawatLock&&stayOver==='Yes')tx.set(doc(window.__FIRESTORE,'parkingLedgerQueue',hostUnitId),{unit:hostUnitId,responseId:targetRespId,requestedAt:serverTimestamp(),status:'pending'});
       }
     });
-    return { success: true, id: finalResponseId, fallback: false, amended, verificationCode, verificationExpiresAt };
+    return { success: true, id: finalResponseId, fallback: false, amended, verificationCode, verificationExpiresAt, currentCharge };
   } catch (err) {
     const code = err && err.code ? String(err.code) : '';
     const msg = String(err && (err.message || err)).toLowerCase();
@@ -2224,7 +2240,7 @@ function buildWhatsAppUrlForSecurity(payload){
   });
   const blockSeparator = '\n------------------------------\n';
   const charge=chargeLine(payload.waConfirmedSen);
-  if(charge)blocks.push(charge);
+  if(charge)blocks.push(charge+(payload.waEstimated?' (Anggaran)':''));
   else if(payload.category==='Pelawat')blocks.push('Caj parkir semasa: Dalam semakan');
   const text = encodeURIComponent(blocks.join(blockSeparator));
   // Web URL (works in browsers)
@@ -2370,9 +2386,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   }
 
-  let stopCharge;
   function resetWhatsAppAction(){
-    stopCharge?.();
     pendingWaPayload = null;
     if (submitActionBlock) submitActionBlock.hidden = false;
     if (waActionBlock) waActionBlock.hidden = true;
@@ -3908,9 +3922,6 @@ document.addEventListener('DOMContentLoaded', () => {
           payload.__amendResponseId = lastSubmissionSnapshot.responseId;
           if (isVerificationCode(manageVerificationCode)) payload.verificationCode = manageVerificationCode;
         }
-        if(category==='Pelawat' && payload.stayOver==='Yes' && !isParkingExempt(payload) && !payload.__amendResponseId){
-          payload.waChargeKey=Array.from(crypto.getRandomValues(new Uint8Array(16)),n=>n.toString(16).padStart(2,'0')).join('');
-        }
         const resp = await createResponseWithDedupe(payload);
         if (resp && resp.fallback) {
           // fallback succeeded without Firestore transaction dedupe enforcement
@@ -3927,22 +3938,15 @@ document.addEventListener('DOMContentLoaded', () => {
         lastSubmissionSnapshot.verificationExpiresAt = resp && resp.verificationExpiresAt ? resp.verificationExpiresAt : null;
         saveLastSubmission(lastSubmissionSnapshot);
         payload.verificationCode = lastSubmissionSnapshot.verificationCode;
-        enableWhatsAppAction(payload, true);
-        if(!resp.fallback&&!resp.amended&&category==='Pelawat'){
-          if(isParkingExempt(payload) || payload.stayOver === 'No')payload.waConfirmedSen=0;
-          else if(payload.waChargeKey){
-            if(waHint)waHint.textContent='Menyemak caj parkir…';
-            waBtn.disabled=true;
-            const finish=sen=>{
-              if(pendingWaPayload!==payload)return;
-              payload.waConfirmedSen=sen;
-              waBtn.disabled=false;
-              if(waHint)waHint.textContent=chargeLine(sen)||'Caj parkir semasa: Dalam semakan. Anda boleh hantar WhatsApp.';
-            };
-            try{stopCharge=watchCharge({sdk:{doc,onSnapshot},db:window.__FIRESTORE,key:payload.waChargeKey,id:resp.id,done:finish,tick:seconds=>{if(waHint&&pendingWaPayload===payload)waHint.textContent='Menyemak caj parkir… '+seconds+'s';}});}
-            catch{finish(null);}
+        if(category==='Pelawat'){
+          if(isParkingExempt(payload) || payload.stayOver === 'No') payload.waConfirmedSen=0;
+          else if(resp.currentCharge){
+            payload.waConfirmedSen=resp.currentCharge.totalSen;
+            payload.waEstimated=true;
           }
         }
+        enableWhatsAppAction(payload, true);
+        if(waHint && payload.waEstimated) waHint.textContent=chargeLine(payload.waConfirmedSen)+' (Anggaran). Anda boleh hantar WhatsApp.';
         const repeatPreset = (repeatModeEl && repeatModeEl.checked) ? captureRepeatPreset() : null;
         form.reset();
         updateCategoryPolicyNote('', '');

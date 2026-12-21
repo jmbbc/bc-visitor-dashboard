@@ -3027,7 +3027,7 @@ function renderList(rows, containerEl, compact=false, highlightIds = new Set()){
     else if(isParkingExempt(r)){paymentStatusLabel=hasParkingCharge?'Semak pengecualian':'Tidak dikenakan caj';paymentStatusClass=hasParkingCharge?'payment-status-review':'payment-status-free';}
     else if(r.parkingReviewReason==='vehicle_type_exempt'){paymentStatusLabel='Menunggu kiraan';paymentStatusClass='payment-status-review';}
     else if (r.parkingReviewRequired === true) {
-      paymentStatusLabel = r.parkingReviewReason==='automatic_ledger_pending'?'Menunggu kiraan':'Perlu semakan';
+      paymentStatusLabel = Number.isFinite(quotedMainSen) ? 'Anggaran caj semasa' : (r.parkingReviewReason==='automatic_ledger_pending'?'Menunggu kiraan':'Perlu semakan');
       paymentStatusClass = 'payment-status-review';
     } else if (r.status === 'Pending Payment') {
       paymentStatusLabel = 'Menunggu bayaran';
