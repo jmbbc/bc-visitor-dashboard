@@ -502,3 +502,45 @@
   outline: 2px solid var(--step-ink) !important;
   outline-offset: 4px;
 }
+
+/* The mobile utilities open from the three-dot trigger without moving the form. */
+.visitor-page #visitorForm.visitor-stepper-enabled .visitor-stepper-options {
+  position: relative;
+  overflow: visible;
+  z-index: 5;
+}
+.visitor-page #visitorForm.visitor-stepper-enabled .visitor-stepper-options > summary {
+  cursor: pointer;
+  border-radius: 10px;
+}
+.visitor-stepper-options-more {
+  display: grid;
+  place-items: center;
+  flex: 0 0 29px;
+  height: 26px;
+  border-radius: 7px;
+  background: #d5e5fb;
+  color: #245a9e;
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 1;
+}
+.visitor-page #visitorForm.visitor-stepper-enabled .visitor-stepper-options > .section-options {
+  position: absolute;
+  inset: calc(100% + 6px) 0 auto auto;
+  width: min(100%, 420px);
+  box-sizing: border-box;
+  padding: 9px !important;
+  border: 1px solid #cbdcf0 !important;
+  border-radius: 12px !important;
+  background: #f3f7fc !important;
+  box-shadow: 0 10px 28px rgba(25, 61, 109, .18);
+}
+.visitor-page #visitorForm.visitor-stepper-enabled .visitor-stepper-shortcuts {
+  grid-template-columns: repeat(5,minmax(0,1fr));
+}
+@media (max-width: 350px) {
+  .visitor-page #visitorForm.visitor-stepper-enabled .visitor-stepper-shortcuts {
+    grid-template-columns: repeat(3,minmax(0,1fr));
+  }
+}

@@ -55,8 +55,8 @@ export function initVisitorStepper(form) {
   const optionsOrigin = document.createComment('Original options position');
   const optionsPanel = document.createElement('details');
   optionsPanel.className = 'visitor-stepper-options';
-  optionsPanel.open = true;
-  optionsPanel.innerHTML = '<summary><span class="visitor-stepper-options-icon" aria-hidden="true">⚙</span><span class="visitor-stepper-options-label"><strong>Panduan &amp; Pilihan</strong></span><span class="visitor-stepper-options-chevron" aria-hidden="true">⌄</span></summary>';
+  optionsPanel.open = false;
+  optionsPanel.innerHTML = '<summary><span class="visitor-stepper-options-icon" aria-hidden="true">⚙</span><span class="visitor-stepper-options-label"><strong>Panduan &amp; Pilihan</strong></span><span class="visitor-stepper-options-more" aria-hidden="true">⋯</span></summary>';
   if (optionsSection) {
     optionsSection.before(optionsOrigin);
     form.prepend(optionsPanel);
@@ -116,6 +116,21 @@ export function initVisitorStepper(form) {
   shortcutHelp.className = 'visitor-stepper-shortcut-help';
   shortcutHelp.innerHTML = '<summary>Lihat penerangan <span aria-hidden="true">⌄</span></summary><dl><dt>Panduan parkir</dt><dd>Lihat panduan dan kadar parkir pelawat.</dd><dt>Berulang</dt><dd>Kekalkan unit, kategori dan nama penghuni untuk pendaftaran seterusnya.</dd><dt>Guna semula</dt><dd>Isi semula maklumat pendaftaran terdahulu yang disimpan pada peranti ini. Aktif apabila rekod tersedia.</dd><dt>Kosongkan</dt><dd>Kosongkan semua medan borang semasa.</dd><dt>Bantuan</dt><dd>Hubungi admin melalui WhatsApp sekiranya memerlukan bantuan.</dd></dl>';
   if (optionsSection) optionsSection.prepend(shortcuts, shortcutHelp);
+
+  const optionsSummary = optionsPanel.querySelector('summary');
+  optionsSummary.setAttribute('aria-label','Panduan dan pilihan tambahan');
+  document.addEventListener('pointerdown',event=>{
+    if (enabled && optionsPanel.open && !optionsPanel.contains(event.target)) optionsPanel.open = false;
+  });
+  optionsPanel.addEventListener('keydown',event=>{
+    if (event.key === 'Escape' && optionsPanel.open) {
+      optionsPanel.open = false;
+      optionsSummary.focus();
+    }
+  });
+  shortcuts.addEventListener('click',event=>{
+    if (event.target.closest('.visitor-stepper-shortcut:not(:disabled)')) optionsPanel.open = false;
+  });
 
   function placeOptions() {
     if (!optionsSection) return;
