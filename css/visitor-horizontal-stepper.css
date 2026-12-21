@@ -487,3 +487,18 @@
   height: 44px;
   min-height: 44px;
 }
+
+/* Touch and pointer selection keep the pastel ring on the number only. */
+.visitor-page #visitorForm.visitor-stepper-enabled .visitor-stepper-link:focus,
+.visitor-page #visitorForm.visitor-stepper-enabled .visitor-stepper-link:hover,
+.visitor-page #visitorForm.visitor-stepper-enabled .visitor-stepper-link:active {
+  outline: none !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  background: transparent !important;
+}
+/* Keyboard users retain a visible focus indicator on the number. */
+.visitor-page #visitorForm.visitor-stepper-enabled .visitor-stepper-link:focus-visible b {
+  outline: 2px solid var(--step-ink) !important;
+  outline-offset: 4px;
+}
