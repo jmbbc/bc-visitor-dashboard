@@ -1,0 +1,489 @@
+/* Preserve the existing sections on desktop; progressively enhance mobile. */
+.visitor-stepper-window,
+.visitor-stepper-track,
+.visitor-stepper-slide { display: contents; }
+.visitor-stepper-navigation,
+.visitor-stepper-actions { display: none; }
+
+.visitor-page .visitor-stepper-enabled .visitor-stepper-navigation {
+  display: block;
+  margin: 0 0 12px;
+  padding: 10px 8px;
+  border: 1px solid var(--visitor-line);
+  border-radius: 12px;
+  background: var(--visitor-surface);
+}
+.visitor-stepper-enabled .visitor-stepper-navigation p {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin: 0 4px 10px;
+  font-size: .75rem;
+  color: var(--visitor-navy);
+}
+.visitor-stepper-enabled .visitor-stepper-navigation p span { color: var(--visitor-muted); }
+.visitor-stepper-enabled .visitor-stepper-links {
+  display: grid;
+  grid-template-columns: repeat(4,minmax(0,1fr));
+  gap: 4px;
+}
+.visitor-stepper-enabled .visitor-stepper-link {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 0 0 3px;
+  border: 0;
+  background: transparent;
+  color: var(--visitor-muted);
+  font: inherit;
+  font-size: .64rem;
+  font-weight: 500;
+  text-align: center;
+  cursor: pointer;
+}
+.visitor-stepper-enabled .visitor-stepper-link::after {
+  position: absolute;
+  top: 14px;
+  left: calc(50% + 19px);
+  width: calc(100% - 34px);
+  height: 1px;
+  background: #d9e2ec;
+  content: "";
+}
+.visitor-stepper-enabled .visitor-stepper-link:last-child::after { display: none; }
+.visitor-stepper-enabled .visitor-stepper-link b {
+  display: grid;
+  place-items: center;
+  width: 29px;
+  height: 29px;
+  border-radius: 50%;
+  background: #edf2f8;
+  color: #64748b;
+  font-size: .75rem;
+}
+.visitor-stepper-enabled .visitor-stepper-link[aria-current="step"] { color: #194e9f; font-weight: 650; }
+.visitor-stepper-enabled .visitor-stepper-link[aria-current="step"] b {
+  background: var(--visitor-blue);
+  color: #fff;
+  box-shadow: 0 0 0 3px #e4edff;
+}
+.visitor-stepper-enabled .visitor-stepper-link.is-past b { background: #d9f4ed; color: #0d766e; }
+.visitor-stepper-enabled .visitor-stepper-link.is-past::after { background: #70b5ac; }
+.visitor-stepper-enabled .visitor-stepper-window {
+  display: block;
+  width: 100%;
+  overflow: hidden;
+  overflow: clip;
+  transition: height .28s ease;
+  touch-action: pan-y;
+}
+.visitor-stepper-enabled .visitor-stepper-track {
+  display: flex;
+  align-items: flex-start;
+  width: 100%;
+  transition: transform .35s cubic-bezier(.25,.8,.3,1);
+}
+.visitor-stepper-enabled .visitor-stepper-slide {
+  display: block;
+  flex: 0 0 100%;
+  width: 100%;
+  min-width: 0;
+}
+.visitor-stepper-enabled .visitor-stepper-slide > .form-section { margin-bottom: 8px !important; }
+.visitor-page .visitor-stepper-enabled .visitor-stepper-actions {
+  display: grid;
+  grid-template-columns: 1fr 1.5fr;
+  gap: 8px;
+  margin: 3px 0 14px;
+}
+.visitor-stepper-enabled .visitor-stepper-actions button {
+  min-height: 44px;
+  padding: 8px 12px;
+  border-radius: 9px;
+  font-size: .8rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.visitor-stepper-enabled .visitor-stepper-actions .visitor-stepper-back {
+  border: 1px solid #cbd8e7;
+  background: #fff;
+  color: var(--visitor-navy);
+}
+.visitor-stepper-enabled .visitor-stepper-actions .visitor-stepper-next {
+  border: 1px solid var(--visitor-blue);
+  background: var(--visitor-blue);
+  color: #fff;
+}
+.visitor-stepper-enabled .visitor-stepper-actions button:disabled { opacity: .45; cursor: default; }
+.visitor-stepper-enabled .visitor-stepper-actions.is-last { grid-template-columns: 1fr; }
+.visitor-stepper-enabled .visitor-stepper-actions.is-last .visitor-stepper-next { display: none; }
+.visitor-stepper-preview .container { max-width: 440px !important; }
+@media(prefers-reduced-motion:reduce) {
+  .visitor-stepper-enabled .visitor-stepper-track,
+  .visitor-stepper-enabled .visitor-stepper-window { transition: none; }
+}
+/* Existing portal button and sticky-progress styles are deliberately overridden
+   only while the horizontal form is active. */
+.visitor-page .visitor-stepper-enabled #formProgressWrap {
+  position: static !important;
+}
+.visitor-page .visitor-stepper-enabled .visitor-stepper-link {
+  border: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  color: var(--visitor-muted) !important;
+  min-height: 0 !important;
+  padding: 0 0 3px !important;
+}
+.visitor-page .visitor-stepper-enabled .visitor-stepper-link[aria-current="step"] {
+  color: #194e9f !important;
+}
+.visitor-page .visitor-stepper-enabled .visitor-stepper-actions .visitor-stepper-back {
+  background: #fff !important;
+  border: 1px solid #cbd8e7 !important;
+  color: var(--visitor-navy) !important;
+  box-shadow: none !important;
+}
+.visitor-page .visitor-stepper-enabled .visitor-stepper-actions .visitor-stepper-next {
+  background: var(--visitor-blue) !important;
+  border: 1px solid var(--visitor-blue) !important;
+  color: #fff !important;
+  box-shadow: none !important;
+}
+/* Compact optional actions above the mobile stepper. */
+.visitor-stepper-options[hidden] { display: none !important; }
+.visitor-page .visitor-stepper-enabled .visitor-stepper-options {
+  border: 1px solid var(--visitor-line);
+  border-radius: 11px;
+  background: #fff;
+  margin: 0 0 10px;
+  overflow: hidden;
+}
+.visitor-stepper-options > summary {
+  list-style: none;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 49px;
+  padding: 9px 12px;
+  cursor: pointer;
+  color: var(--visitor-navy);
+}
+.visitor-stepper-options > summary::-webkit-details-marker { display: none; }
+.visitor-stepper-options > summary:focus-visible { outline: 2px solid #8db3f7; outline-offset: -3px; }
+.visitor-stepper-options-icon {
+  display: grid;
+  place-items: center;
+  flex: 0 0 29px;
+  height: 29px;
+  border-radius: 7px;
+  background: #edf2fa;
+  color: #315c94;
+  font-size: 16px;
+}
+.visitor-stepper-options-label { flex: 1; display: grid; gap: 2px; }
+.visitor-stepper-options-label strong { font-size: .8rem; font-weight: 600; }
+.visitor-stepper-options-label small { font-size: .68rem; color: var(--visitor-muted); }
+.visitor-stepper-options-chevron { color: #536d8d; font-size: 21px; line-height: 1; transition: transform .2s ease; }
+.visitor-stepper-options[open] .visitor-stepper-options-chevron { transform: rotate(180deg); }
+.visitor-page #visitorForm .visitor-stepper-options > .section-options {
+  margin: 0 !important;
+  padding: 7px 10px 11px !important;
+  border: 0 !important;
+  border-top: 1px solid #e5ebf2 !important;
+  border-radius: 0 !important;
+}
+.visitor-page #visitorForm .visitor-stepper-options .section-options > .form-section-header,
+.visitor-page #visitorForm .visitor-stepper-options .section-options-intro { display: none !important; }
+.visitor-page #visitorForm .visitor-stepper-options .section-options-content { margin-top: 2px; }
+/* Four compact shortcuts reuse the existing actions rather than duplicate them. */
+.visitor-stepper-shortcuts { display: none; }
+.visitor-page #visitorForm.visitor-stepper-enabled .visitor-stepper-options .section-options-content { display: none !important; }
+.visitor-page #visitorForm.visitor-stepper-enabled .visitor-admin-help { display: none !important; }
+.visitor-page #visitorForm.visitor-stepper-enabled .visitor-stepper-shortcuts {
+  display: grid;
+  grid-template-columns: repeat(4,minmax(0,1fr));
+  gap: 6px;
+  margin: 4px 0 10px;
+}
+.visitor-page #visitorForm .visitor-stepper-shortcut {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-width: 0;
+  min-height: 66px;
+  padding: 6px 1px !important;
+  border: 1px solid #e0e7ef !important;
+  border-radius: 9px;
+  background: #fcfdff !important;
+  color: #274261 !important;
+  box-shadow: none !important;
+  font: inherit;
+  text-decoration: none;
+  cursor: pointer;
+  text-align: center;
+}
+.visitor-page #visitorForm .visitor-shortcut-icon {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  background: #e5edf8;
+  color: #245aa0;
+  font-size: 22px;
+  font-weight: 650;
+  line-height: 1;
+}
+.visitor-page #visitorForm .visitor-shortcut-label {
+  color: inherit;
+  font-size: clamp(9px,2.65vw,11px);
+  font-weight: 600;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+.visitor-page #visitorForm .visitor-stepper-shortcut.repeat .visitor-shortcut-icon {
+  background: #e0f3ef;
+  color: #097e70;
+}
+.visitor-page #visitorForm .visitor-stepper-shortcut.clear .visitor-shortcut-icon {
+  background: #fce7ee;
+  color: #b52b54;
+}
+.visitor-page #visitorForm .visitor-stepper-shortcut.help .visitor-shortcut-icon {
+  background: #dcf5e5;
+  color: #128c4b;
+}
+.visitor-page #visitorForm .visitor-stepper-shortcut[aria-pressed="true"] {
+  border-color: #159c81 !important;
+  background: #e9f8f3 !important;
+}
+.visitor-page #visitorForm .visitor-stepper-shortcut:disabled {
+  opacity: .45;
+  cursor: not-allowed;
+}
+.visitor-page #visitorForm .visitor-stepper-shortcut:focus-visible {
+  outline: 2px solid #8db3f7;
+  outline-offset: 2px;
+}
+.visitor-page #visitorForm .visitor-stepper-options .unit-update-info {
+  font-size: .66rem;
+  line-height: 1.35;
+  margin: 0;
+  padding: 5px 7px;
+}
+/* Open by default, with a single compact heading and four accessible targets. */
+.visitor-page #visitorForm .visitor-stepper-options > summary {
+  min-height: 34px;
+  padding: 5px 9px;
+  gap: 6px;
+}
+.visitor-page #visitorForm .visitor-stepper-options-icon {
+  flex-basis: 23px;
+  height: 23px;
+  border-radius: 6px;
+  font-size: 14px;
+}
+.visitor-page #visitorForm .visitor-stepper-options-label strong { font-size: .75rem; }
+.visitor-page #visitorForm .visitor-stepper-options-chevron { font-size: 17px; }
+.visitor-page #visitorForm .visitor-stepper-options > .section-options {
+  padding: 4px 7px 7px !important;
+}
+.visitor-page #visitorForm.visitor-stepper-enabled .visitor-stepper-shortcuts {
+  gap: 4px;
+  margin: 3px 0 5px;
+}
+.visitor-page #visitorForm .visitor-stepper-shortcut {
+  min-height: 52px;
+  gap: 3px;
+  padding: 4px 1px !important;
+  border-radius: 7px;
+}
+.visitor-page #visitorForm .visitor-shortcut-icon {
+  width: 26px;
+  height: 26px;
+  border-radius: 6px;
+  font-size: 18px;
+}
+.visitor-page #visitorForm .visitor-shortcut-icon svg { width: 20px; height: 20px; }
+.visitor-page #visitorForm .visitor-shortcut-label { font-size: clamp(9px,2.6vw,10px); }
+.visitor-page #visitorForm .visitor-stepper-options .unit-update-info { padding: 3px 5px; font-size: .64rem; }
+/* One utility panel for the parking guide and registration shortcuts. */
+.visitor-page.visitor-horizontal-mode .visitor-policy-banner { display: none !important; }
+.visitor-page #visitorForm.visitor-stepper-enabled .visitor-stepper-shortcuts {
+  grid-template-columns: repeat(5,minmax(0,1fr));
+  gap: 4px;
+}
+.visitor-page #visitorForm .visitor-stepper-shortcut.parking .visitor-shortcut-icon {
+  background: #fff1d5;
+  color: #a85d00;
+  font-size: 17px;
+  font-weight: 750;
+}
+.visitor-page #visitorForm .visitor-stepper-shortcut.parking {
+  background: #fffdf8 !important;
+  border-color: #ead9b8 !important;
+  color: #775421 !important;
+}
+.visitor-page #visitorForm .visitor-stepper-shortcut {
+  min-height: 56px;
+}
+.visitor-page #visitorForm .visitor-shortcut-label {
+  font-size: clamp(9px,2.45vw,10px);
+}
+/* Soft semantic colors for the combined utility panel. */
+.visitor-page #visitorForm.visitor-stepper-enabled .visitor-stepper-options {
+  background: #f3f7fc;
+  border-color: #cbdcf0;
+}
+.visitor-page #visitorForm .visitor-stepper-options > summary {
+  background: #e8f0fc;
+  color: #193d6d;
+}
+.visitor-page #visitorForm .visitor-stepper-options > .section-options {
+  background: #f3f7fc !important;
+  border-top-color: #d6e3f3 !important;
+}
+.visitor-page #visitorForm .visitor-stepper-options-icon {
+  background: #d5e5fb;
+  color: #245a9e;
+}
+.visitor-page #visitorForm .visitor-stepper-shortcut.parking {
+  background: #fff2d8 !important;
+  border-color: #ebcf95 !important;
+  color: #7c4d0c !important;
+}
+.visitor-page #visitorForm .visitor-stepper-shortcut.repeat {
+  background: #e1f3ef !important;
+  border-color: #b8ded5 !important;
+  color: #155e52 !important;
+}
+.visitor-page #visitorForm .visitor-stepper-shortcut.recall {
+  background: #e5edfb !important;
+  border-color: #c4d5ea !important;
+  color: #244b83 !important;
+}
+.visitor-page #visitorForm .visitor-stepper-shortcut.clear {
+  background: #fbe8ef !important;
+  border-color: #e9b9cd !important;
+  color: #8f2b51 !important;
+}
+.visitor-page #visitorForm .visitor-stepper-shortcut.help {
+  background: #e4f4e8 !important;
+  border-color: #bfdec8 !important;
+  color: #22683e !important;
+}
+.visitor-page #visitorForm .visitor-stepper-shortcut .visitor-shortcut-icon {
+  background: transparent;
+  color: inherit;
+}
+.visitor-page #visitorForm .visitor-stepper-shortcut[aria-pressed="true"] {
+  background: #ccebe1 !important;
+  border-color: #1a9078 !important;
+  box-shadow: inset 0 0 0 1px #1a9078 !important;
+}
+.visitor-page #visitorForm .visitor-stepper-shortcut:disabled {
+  opacity: .55;
+}
+.visitor-page #visitorForm .visitor-stepper-options .unit-update-info {
+  background: #edf3fb;
+  border-color: #d6e3f3;
+  color: #536b89;
+}
+/* Explanations for shortcut functions, collapsed until needed. */
+.visitor-stepper-shortcut-help { display: none; }
+.visitor-page #visitorForm.visitor-stepper-enabled .visitor-stepper-shortcut-help {
+  display: block;
+  padding: 0;
+  margin: 1px 0 5px;
+  color: #536b89;
+}
+.visitor-page #visitorForm .visitor-stepper-shortcut-help > summary {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 5px;
+  min-height: 24px;
+  padding: 2px 4px;
+  color: #28538c;
+  font-size: .67rem;
+  font-weight: 600;
+  list-style: none;
+  cursor: pointer;
+}
+.visitor-stepper-shortcut-help > summary::-webkit-details-marker { display: none; }
+.visitor-stepper-shortcut-help[open] > summary span { transform: rotate(180deg); }
+.visitor-stepper-shortcut-help dl {
+  display: grid;
+  grid-template-columns: minmax(80px, auto) minmax(0,1fr);
+  gap: 7px 9px;
+  padding: 9px;
+  margin: 3px 0 5px;
+  border: 1px solid #d6e3f3;
+  border-radius: 8px;
+  background: #fff;
+  font-size: .69rem;
+  line-height: 1.4;
+}
+.visitor-stepper-shortcut-help dt { color: #274261; font-weight: 600; }
+.visitor-stepper-shortcut-help dd { margin: 0; color: #536b89; }
+/* Each step shares one gentle color with its corresponding section heading. */
+.visitor-stepper-enabled .visitor-stepper-link:nth-child(1),
+.visitor-stepper-enabled .visitor-stepper-slide:nth-child(1) {
+  --step-soft: #e4edf9; --step-edge: #b8cee9; --step-ink: #28558c;
+}
+.visitor-stepper-enabled .visitor-stepper-link:nth-child(2),
+.visitor-stepper-enabled .visitor-stepper-slide:nth-child(2) {
+  --step-soft: #eee8f9; --step-edge: #d3c4e9; --step-ink: #654895;
+}
+.visitor-stepper-enabled .visitor-stepper-link:nth-child(3),
+.visitor-stepper-enabled .visitor-stepper-slide:nth-child(3) {
+  --step-soft: #e1f3ed; --step-edge: #b4dcd0; --step-ink: #226c60;
+}
+.visitor-stepper-enabled .visitor-stepper-link:nth-child(4),
+.visitor-stepper-enabled .visitor-stepper-slide:nth-child(4) {
+  --step-soft: #fff0d8; --step-edge: #edd3a6; --step-ink: #825b20;
+}
+.visitor-page #visitorForm.visitor-stepper-enabled .visitor-stepper-link b {
+  background: var(--step-soft) !important;
+  color: var(--step-ink) !important;
+}
+.visitor-page #visitorForm.visitor-stepper-enabled .visitor-stepper-link[aria-current="step"] b {
+  background: var(--step-soft) !important;
+  color: var(--step-ink) !important;
+  box-shadow: 0 0 0 2px var(--step-ink), 0 0 0 5px var(--step-soft) !important;
+}
+.visitor-page #visitorForm.visitor-stepper-enabled .visitor-stepper-link[aria-current="step"] {
+  color: var(--step-ink) !important;
+}
+.visitor-page #visitorForm.visitor-stepper-enabled .visitor-stepper-link.is-past::after {
+  background: var(--step-edge);
+}
+.visitor-page #visitorForm.visitor-stepper-enabled .visitor-stepper-slide .form-section-header {
+  background: var(--step-soft) !important;
+  border: 1px solid var(--step-edge) !important;
+  border-radius: 8px !important;
+  padding: 7px 8px !important;
+  margin-bottom: 12px;
+}
+.visitor-page #visitorForm.visitor-stepper-enabled .visitor-stepper-slide .form-section-header .section-title {
+  color: var(--step-ink) !important;
+}
+.visitor-page #visitorForm.visitor-stepper-enabled .visitor-stepper-slide .form-section-header .icon {
+  background: transparent !important;
+  color: var(--step-ink) !important;
+}
+/* Equal navigation button widths on every intermediate step. */
+.visitor-page #visitorForm.visitor-stepper-enabled .visitor-stepper-actions:not(.is-last) {
+  grid-template-columns: repeat(2,minmax(0,1fr));
+}
+.visitor-page #visitorForm.visitor-stepper-enabled .visitor-stepper-actions button {
+  width: 100%;
+  height: 44px;
+  min-height: 44px;
+}

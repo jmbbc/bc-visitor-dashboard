@@ -3234,6 +3234,7 @@ document.addEventListener('DOMContentLoaded', () => {
       }
       showStatus(`Maklumat terakhir untuk unit ${unit} berjaya digunakan semula. Tetapkan tarikh dan semak butiran sebelum mendaftar.`, true);
       resetWhatsAppAction();
+      form.dispatchEvent(new CustomEvent('visitor:reveal-field',{detail:{field:document.getElementById('vehicleNo')}}));
       try { document.getElementById('vehicleNo')?.focus(); } catch (e) { /* ignore */ }
     });
 
@@ -3631,6 +3632,7 @@ document.addEventListener('DOMContentLoaded', () => {
       const focusFieldWithStatus = (fieldId, message) => {
         const el = document.getElementById(fieldId);
         if (el) {
+          form.dispatchEvent(new CustomEvent('visitor:reveal-field',{detail:{field:el}}));
           try { el.focus(); } catch (err) { /* ignore */ }
           try { el.scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch (err) { /* ignore */ }
         }
@@ -3738,6 +3740,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (invalid) {
           const message = 'Masukkan nombor plat yang mengandungi huruf dan angka, contohnya JXH9578.';
           setFieldError(invalid, message);
+          form.dispatchEvent(new CustomEvent('visitor:reveal-field',{detail:{field:invalid}}));
           invalid.focus();
           showStatus(message, false);
           return;
@@ -3829,7 +3832,7 @@ document.addEventListener('DOMContentLoaded', () => {
       }
 
       const unitFound = units.includes(hostUnit);
-      if (!unitFound) { const el = document.getElementById('hostUnit'); setFieldError(el, 'Unit tidak ditemui dalam senarai'); try { el.focus(); } catch(e) {} updateUnitStatus(el); showStatus('Unit tidak ditemui dalam senarai; pastikan ia betul.', false); return; }
+      if (!unitFound) { const el = document.getElementById('hostUnit'); setFieldError(el, 'Unit tidak ditemui dalam senarai'); form.dispatchEvent(new CustomEvent('visitor:reveal-field',{detail:{field:el}})); try { el.focus(); } catch(e) {} updateUnitStatus(el); showStatus('Unit tidak ditemui dalam senarai; pastikan ia betul.', false); return; }
 
       // try to attach current unit metadata (snapshot) from the public balance if available
       let unitSnapshot = null;
@@ -4089,6 +4092,7 @@ document.addEventListener('DOMContentLoaded', () => {
       setManageEditMode(true);
       manageVerificationCode = isVerificationCode(saved.verificationCode) ? saved.verificationCode : '';
       showStatus('Pendaftaran dimuatkan. Tarikh dan kategori dikunci; kemaskini maklumat pelawat atau nombor kenderaan sahaja.', true);
+      form.dispatchEvent(new CustomEvent('visitor:reveal-field',{detail:{field:document.getElementById('visitorName')}}));
       try { document.getElementById('visitorName')?.focus(); } catch (e) { /* ignore */ }
     });
 
