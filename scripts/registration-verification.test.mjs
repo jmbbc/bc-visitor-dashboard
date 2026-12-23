@@ -34,3 +34,15 @@ test('visitor, WhatsApp, dashboard and backward-compatible rules are wired',()=>
   assert.match(rules,/verificationCode\.matches/);
   assert.match(rules,/!\('verificationCode' in data\)/);
 });
+
+test('amount prefix supports zero, whole ringgit, cents and old codes',()=>{
+  const id='resp-1789920000000-k7p4m2ab', day=new Date(2026,8,21);
+  for (const [sen,amount] of [[0,'00'],[3000,'30'],[1050,'10.50'],[12500,'125']]) {
+    const code=createRegistrationVerification(id,day,sen);
+    assert.equal(code,`BC-${amount}-26W39-K7P4M2AB`);
+    assert.equal(isVerificationCode(code),true);
+  }
+  assert.equal(isVerificationCode(createRegistrationVerification(id,day)),true);
+  assert.equal(isVerificationCode('BC-30-26W39-K7P4M2A'),false);
+  assert.throws(()=>createRegistrationVerification(id,day,-1));
+});

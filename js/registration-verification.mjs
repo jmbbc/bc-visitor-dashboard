@@ -17,12 +17,15 @@ export function isoWeekParts(value) {
   return { year: String(date.getUTCFullYear()).slice(-2), week: String(week).padStart(2, '0') };
 }
 
-export function createRegistrationVerification(responseId, etaDate) {
+export function createRegistrationVerification(responseId, etaDate, amountSen = null) {
   const id = String(responseId || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
   if (id.length < 8) throw new TypeError('ID pendaftaran tidak sah');
   const parts = isoWeekParts(etaDate);
   const suffix = id.slice(-8);
-  return `BC-${parts.year}W${parts.week}-${suffix}`;
+  if (amountSen === null) return `BC-${parts.year}W${parts.week}-${suffix}`;
+  if (!Number.isSafeInteger(amountSen) || amountSen < 0) throw new TypeError('Amaun parkir tidak sah');
+  const amount = (amountSen / 100).toFixed(2).replace(/\.00$/, '');
+  return `BC-${amount.padStart(2, '0')}-${parts.year}W${parts.week}-${suffix}`;
 }
 
 // Sah hingga 11:59:59 malam pada hari selepas tarikh keluar.
@@ -37,5 +40,5 @@ export function normalizeVerificationCode(value) {
 }
 
 export function isVerificationCode(value) {
-  return /^BC-\d{2}W\d{2}-[A-Z0-9]{8}$/.test(normalizeVerificationCode(value));
+  return /^BC-(?:\d{2}W\d{2}|\d{2,}(?:\.\d{2})?-\d{2}W\d{2})-[A-Z0-9]{8}$/.test(normalizeVerificationCode(value));
 }

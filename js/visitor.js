@@ -10,7 +10,7 @@ import {
   serverTimestamp, Timestamp, doc, onSnapshot, setDoc, deleteDoc, runTransaction, getDoc
 } from "https://www.gstatic.com/firebasejs/9.23.0/firebase-firestore.js";
 import {nextFreeParkingDate,quoteFromUnitState} from './unit-cooldown.mjs?v=phase2';
-import {createRegistrationVerification,verificationExpiryDate,isVerificationCode} from './registration-verification.mjs?v=20260919-1';
+import {createRegistrationVerification,verificationExpiryDate,isVerificationCode} from './registration-verification.mjs?v=amount-1';
 
 /* ---------- full units array (from your List.csv) ---------- */
 const units = [
@@ -1020,7 +1020,7 @@ async function createResponseWithDedupe(payload){
   const dedupeKey = `dedupe-${dateKey}_${hostUnitId}_${dedupeIdentity}`;
 
   const responseId = `resp-${Date.now()}-${_shortId()}`;
-  const verificationCode = isVerificationCode(payload && payload.verificationCode)
+  let verificationCode = isVerificationCode(payload && payload.verificationCode)
     ? String(payload.verificationCode).trim().toUpperCase()
     : createRegistrationVerification(responseId, etaDate);
   const verificationEnd = (payload && payload.etd && payload.etd.toDate) ? payload.etd.toDate() : etaDate;
@@ -1269,6 +1269,12 @@ async function createResponseWithDedupe(payload){
         docPayload.parkingReviewRequired=false;docPayload.status=homestayCharge.totalSen?'Pending Payment':'Pending';
       }
       if (!amended) {
+        const quotedSen = docPayload.parkingQuote?.mainTotalSen ?? (category === 'Pelawat' && stayOver !== 'Yes' ? 0 : null);
+        if (Number.isSafeInteger(quotedSen) && quotedSen >= 0) {
+          verificationCode = createRegistrationVerification(targetRespId, etaDate, quotedSen);
+          docPayload.verificationCode = verificationCode;
+          payload.verificationCode = verificationCode;
+        }
         tx.set(targetRespRef, docPayload);
         if (((parkingDecision?.status === 'quoted' && parkingDecision.totalSen > 0)||homestayCharge?.totalSen>0) && !docPayload.parkingReviewRequired) {
           attemptedParkingCharge = true;

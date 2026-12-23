@@ -19,7 +19,7 @@ import {
   signInWithEmailAndPassword, signOut, onAuthStateChanged
 } from "https://www.gstatic.com/firebasejs/9.23.0/firebase-auth.js";
 import {weeklyParkingPayment} from './parking-week-payment.mjs?v=20261015-type-1';
-import {normalizeVerificationCode,isVerificationCode} from './registration-verification.mjs?v=20260919-1';
+import {normalizeVerificationCode,isVerificationCode} from './registration-verification.mjs?v=amount-1';
 
 const DASHBOARD_PREVIEW_MODE = new URLSearchParams(window.location.search).get('preview') === '1';
 let dashboardHasAdminClaim = false;
@@ -1313,7 +1313,7 @@ function showVerificationResult(kind, html) {
 async function verifyRegistrationCode(rawCode) {
   const code = normalizeVerificationCode(rawCode);
   if (!isVerificationCode(code)) {
-    showVerificationResult('bad', '<strong>Format kod tidak sah.</strong> Gunakan kod penuh seperti BC-26W38-XXXXXXXX.');
+    showVerificationResult('bad', '<strong>Format kod tidak sah.</strong> Gunakan kod penuh seperti BC-30-26W38-XXXXXXXX.');
     return;
   }
   showVerificationResult('warn', 'Menyemak rekod sistem…');
